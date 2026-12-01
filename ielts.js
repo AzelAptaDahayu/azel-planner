@@ -1114,7 +1114,7 @@ document.addEventListener("change", e => { if(["cW","cS"].includes(e.target.id))
 document.addEventListener("keydown", e => { if(e.key==="Escape" && !$("ieltsRun").hidden && !(run && run.active && run.mode!=="report")) closeRun(); });
 
 window.__ieltsRender = render;
-window.__ielts = {ai, prefs, errMsg, mkErr, speak, stopSpeak, voiceScore, openSettings: k => settingsForm(k), sessions};
+window.__ielts = {ai, prefs, errMsg, mkErr, speak, stopSpeak, voiceScore, audioPart, openSettings: k => settingsForm(k), sessions};
 try{ calc(); }catch(e){}
 render();
 })();
