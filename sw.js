@@ -1,6 +1,6 @@
 // Offline support: keeps the app itself on the device so it opens without internet.
 // Your planner data is kept offline separately by Firebase.
-const VERSION = "azel-planner-v17";
+const VERSION = "azel-planner-v19";
 const SHELL = [
   "./",
   "./index.html",
@@ -16,6 +16,7 @@ const SHELL = [
   "./math.js",
   "./pitachess.js",
   "./present.js",
+  "./followups.js",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png"
@@ -69,4 +70,13 @@ self.addEventListener("fetch", event => {
       return hit || net;
     })
   );
+});
+
+// Tapping a Pita email notification brings the app back.
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(list => {
+    for (const c of list) { if ("focus" in c) return c.focus(); }
+    return self.clients.openWindow ? self.clients.openWindow("./") : undefined;
+  }));
 });

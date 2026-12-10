@@ -174,7 +174,7 @@ function render(){
 }
 function howHtml(){
   return `<div class="card"><h3>How to learn it in one hour</h3><ol class="small">
-    <li><b>Type</b> each slide: first some words are missing, then more, then all of them. A wrong letter shows the word letter by letter.</li>
+    <li><b>Type</b> each slide: first some words are missing, then all of them. No mistakes = you jump ahead. Already know a sentence? Tap <b>I know this</b>.</li>
     <li><b>Speak</b> the same slide: read each sentence aloud, then say it from memory. Pita moves on only when it's right.</li>
     <li>Go slide by slide (about 5 minutes each). Leave the last 10 minutes for the <b>Full rehearsal</b>.</li>
     <li>Sleep on it, then do one more full rehearsal tomorrow morning. Sleep locks memory in.</li></ol></div>`;
@@ -271,9 +271,10 @@ function startType(si){
   const sc = cur(); const sl = sc.slides[si];
   const idxs = sl.items.map((it, k) => it.t==="s" ? k : -1).filter(k => k >= 0);
   const plan = [];
-  idxs.forEach(k => { const p = pg(sc, hash(sl.items[k].x)); for(let lv = Math.min(3, p.t+1); lv <= 3; lv++) plan.push({k, lv}); });
-  idxs.forEach(k => plan.push({k, lv:4}));  // whole slide from memory
-  R = {mode:"type", si, sc, sl, plan, pos:0, hints:0, wrong:{}};
+  // Each sentence starts at its next level. A perfect sentence jumps ahead (level 1 → 3 → done),
+  // and only sentences that needed hints come back in the final "whole slide" round.
+  idxs.forEach(k => { const p = pg(sc, hash(sl.items[k].x)); if(p.t < 4) plan.push({k, lv: Math.min(3, p.t+1)}); });
+  R = {mode:"type", si, sc, sl, plan, pos:0, hints:0, wrong:{}, review:[]};
   shell(sl.title, "Type it · fill the gaps");
   say("Type the missing words. Don't guess wildly: a wrong letter shows the word, bit by bit.", "happy");
   nextType();
@@ -285,14 +286,15 @@ function nextType(){
   const step = plan[R.pos], it = sl.items[step.k], ws = words(it.x);
   R.step = step; R.ws = ws; R.hid = hideSet(ws, step.lv); R.wi = 0; R.hint = {}; R.miss = 0;
   bar(R.pos, plan.length);
-  const lvName = step.lv===4 ? "Whole slide from memory" : `Level ${step.lv} of 3`;
+  const lvName = step.lv===4 ? "Final check from memory" : `Level ${step.lv} of 3`;
   const cues = cuesBefore(sl, step.k).map(c => `<div class="prcue">${esc(c)}</div>`).join("");
   $("prQ").innerHTML = `<div class="lq"><div class="label">${lvName}</div>${cues}<div class="prsent" id="prSent"></div>
     <input class="in prtype" id="prIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="Type the next word">
-    <div class="btn-row"><button class="btn ghost small" type="button" data-pr="hint">Hint</button><button class="btn ghost small" type="button" data-pr="hear">🔊 Hear it</button></div></div>`;
+    <div class="btn-row"><button class="btn ghost small" type="button" data-pr="hint">Hint</button><button class="btn ghost small" type="button" data-pr="hear">🔊 Hear it</button><button class="btn ghost small" type="button" data-pr="tskip">I know this ⏭</button></div>
+    <button class="linkbtn small" type="button" data-pr="tslide" style="align-self:center">I know this whole slide: go to Speak</button></div>`;
   drawSent(); const inp = $("prIn"); inp.addEventListener("input", typed); inp.addEventListener("keydown", e => { if(e.key==="Enter" || e.key===" "){ e.preventDefault(); typed(null, true); } });
   setTimeout(() => inp.focus(), 60);
-  if(step.lv===4 && R.pos>0 && plan[R.pos-1].lv!==4) say("Now the whole slide from memory. You know this!", "strict");
+  if(step.lv===4 && R.pos>0 && plan[R.pos-1].lv!==4) say("Final check: these sentences once more, all from memory.", "strict");
 }
 function drawSent(){
   const box = $("prSent"); if(!box) return;
@@ -333,8 +335,18 @@ function doneSentence(){
   drawSent();
   const p = pg(R.sc, k);
   if(step.lv <= 3){
-    if(step.lv===3 && hinted > 1){ R.plan.splice(R.pos+1, 0, {k:step.k, lv:3}); say(`${hinted} words needed hints. Once more from memory.`, "strict"); }
-    else { if(step.lv > p.t) setPg(R.sc, {[k]: {t:step.lv}}); say(pick(["Good!","Nice, next one.","Yes! Keep going.","Correct."]), "happy"); }
+    if(step.lv===3){
+      if(hinted > 1){ R.plan.splice(R.pos+1, 0, {k:step.k, lv:3}); say(`${hinted} words needed hints. Once more from memory.`, "strict"); }
+      else if(hinted===0){ setPg(R.sc, {[k]: {t:4}}); say(pick(["Perfect from memory!","You know this one!","Great memory. Next!"]), "love"); }
+      else { setPg(R.sc, {[k]: {t:3}}); R.review.push(step.k); say("Nearly perfect. We'll check it once more at the end.", "happy"); }
+    } else {
+      // perfect (no hints) → skip straight to level 3; otherwise go one level up
+      const nextLv = hinted===0 ? 3 : step.lv + 1;
+      if(step.lv > p.t) setPg(R.sc, {[k]: {t:step.lv}});
+      R.plan.splice(R.pos+1, 0, {k:step.k, lv:nextLv});
+      say(hinted===0 && step.lv < 2 ? "No mistakes! Jumping to all words hidden." : pick(["Good!","Nice, next one.","Yes! Keep going.","Correct."]), "happy");
+    }
+    if(R.pos+1 >= R.plan.length && R.review.length){ R.review.forEach(kk => R.plan.push({k:kk, lv:4})); R.review = []; }
   } else {
     if(hinted > 1){ R.plan.push({k:step.k, lv:4}); R.wrong[step.k] = true; say("Some hints there. This one comes back at the end.", "asking"); }
     else { setPg(R.sc, {[k]: {t:4}}); say(pick(["Perfect from memory!","You remembered it!","Great memory."]), "love"); }
@@ -570,6 +582,12 @@ document.addEventListener("click", e => {
     case "speak": stopListening(); startSpeak(+el.dataset.i); break;
     case "rehearse": stopListening(); startRehearsal(); break;
     case "close": closeRun(); break;
+    case "tskip": if(R && R.mode==="type" && R.wi < R.ws.length){ // she knows this sentence: mark it typed and drop its remaining steps
+      const kk = R.step.k; setPg(R.sc, {[hash(R.sl.items[kk].x)]: {t:4}});
+      R.plan = R.plan.slice(0, R.pos+1).concat(R.plan.slice(R.pos+1).filter(x => x.k!==kk)); R.review = R.review.filter(x => x!==kk);
+      if(R.pos+1 >= R.plan.length && R.review.length){ R.review.forEach(x => R.plan.push({k:x, lv:4})); R.review = []; }
+      say("Okay, skipped. Next sentence!", "happy"); R.pos++; nextType(); } break;
+    case "tslide": if(R && R.mode==="type"){ const patch = {}; R.sl.items.forEach(it => { if(it.t==="s") patch[hash(it.x)] = {t:4}; }); setPg(R.sc, patch); const si = R.si; startSpeak(si); } break;
     case "hint": if(R && R.mode==="type"){ R.hint[R.wi] = (R.hint[R.wi]||0) + 1; R.hid.add(R.wi); drawSent(); $("prIn").focus(); } break;
     case "hear": hear(); break;
     case "rec": recordToggle(el); break;
