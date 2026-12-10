@@ -75,7 +75,7 @@ async function check(manual){
       const c = cache.get(t.id);
       if(c && c.hist === t.historyId){ out.push(c.data); continue; }
       const full = await g(`/threads/${t.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date`);
-      const msgs = arr(full.messages).filter(m => !arr(m.labelIds).includes("DRAFT")).map(m => ({id:m.id, from:addr(hdr(m,"From")), fromName:nameOf(hdr(m,"From")), to:list(hdr(m,"To")), cc:list(hdr(m,"Cc")), date:+m.internalDate, snippet:decodeEnt(m.snippet), subject:hdr(m,"Subject")}));
+      const msgs = arr(full.messages).filter(m => !arr(m.labelIds).includes("DRAFT")).map(m => ({id:m.id, from:addr(hdr(m,"From")), fromName:nameOf(hdr(m,"From")), to:list(hdr(m,"To")), cc:list(hdr(m,"Cc")), date:+m.internalDate, snippet:decodeEnt(m.snippet), subject:hdr(m,"Subject"), labels:arr(m.labelIds)}));
       if(!msgs.length) continue;
       const data = {id:t.id, hist:t.historyId, msgs, last:msgs[msgs.length-1], subject: cleanSubj(msgs[0].subject || msgs[msgs.length-1].subject)};
       cache.set(t.id, {hist:t.historyId, data}); out.push(data);
@@ -103,10 +103,35 @@ function boss(){
 }
 const THANKS = /^(.{0,12})?((?:👍|🙏|🤙|🙌)|(?:thanks?|thank you|great|perfect|ok(?:ay)?|good job|nice|cool|awesome|sounds good|see you)\b)[^?]{0,70}$/i;
 const CLOSING = /^(dear [^,]{1,40},\s*)?you(?:'re| are)\s+(?:most|very|so)?\s*welcome/i;
+// automatic senders (Google, forms, shops, apps): no person is waiting for you
+const AUTO = /(no-?reply|do-?not-?reply|notifications?|mailer-daemon|newsletter|receipts?|bounce|transactional)/i;
+function bossName(){
+  const b = boss(); if(!b) return "Mr. Ray";
+  let m = null; for(const t of threads){ m = t.msgs.find(x => x.from === b); if(m) break; }
+  const first = (m ? m.fromName : b.split("@")[0]).split(/\s+/)[0];
+  return "Mr. " + first.charAt(0).toUpperCase() + first.slice(1);
+}
+// "ray": Mr. Ray is in the conversation · "people": someone wrote to you without him · "auto": automatic email
+function kindOf(t){
+  const b = boss();
+  if(b && t.msgs.some(m => m.from === b || m.to.includes(b) || m.cc.includes(b))) return "ray";
+  const f = t.msgs[0], cat = arr(f.labels).find(l => /^CATEGORY_/.test(l));
+  if(!t.msgs.some(m => m.from === me) && (AUTO.test(f.from) || (cat && cat !== "CATEGORY_PERSONAL"))) return "auto";
+  return "people";
+}
+function who(m){
+  if(m.from === me) return "You";
+  if(m.from === boss()) return bossName();
+  const w = String(m.fromName || m.from).trim().split(/\s+/);
+  return /^(mr|ms|mrs|dr|bu|pak)\.?$/i.test(w[0]) ? w.slice(0, 2).join(" ") : w[0];
+}
 function guestOf(t){
-  const b = boss(), seen = {};
-  t.msgs.forEach(m => [m.from, ...m.to, ...m.cc].forEach(a => { if(a && a !== me && a !== b && !/no-?reply|notification/.test(a)) seen[a] = seen[a] || (a === m.from ? m.fromName : ""); }));
-  const a = Object.keys(seen)[0]; if(!a) return {email:"", name: b ? "Mr. " + (t.msgs.find(m => m.from===b)||{fromName:"Ray"}).fromName.split(" ")[0] : "—"};
+  const b = boss();
+  if(kindOf(t) === "auto"){ const m = t.msgs[0]; return {email:m.from, name:m.fromName}; }
+  const seen = {};
+  t.msgs.forEach(m => [m.from, ...m.to, ...m.cc].forEach(a => { if(a && a !== me && a !== b && !AUTO.test(a)) seen[a] = seen[a] || (a === m.from ? m.fromName : ""); }));
+  const a = Object.keys(seen)[0];
+  if(!a) return {email:b, name: b ? bossName() : "(only you)"};
   let n = seen[a]; if(!n){ const m = t.msgs.find(x => x.from === a); n = m ? m.fromName : a.split("@")[0]; }
   return {email:a, name:n};
 }
@@ -117,22 +142,24 @@ function stateOf(t){
     if(mk.status === "done") return {k:"done", why:"You marked it done"};
     if(mk.status === "snooze" && mk.until > today()) return {k:"snoozed", why:"Snoozed until " + P.fmtD(mk.until)};
   }
-  const ext = [...L.to, ...L.cc].some(a => a !== me && a !== b);
+  if(kindOf(t) === "auto") return {k:"fyi", why:"Automatic email. No reply needed", days};
+  const ext = [...L.to, ...L.cc].some(a => a !== me && a !== b), R = bossName(), G = guestOf(t).name.split(" ")[0];
   const short = s => s.replace(/\s+/g," ").trim().split(/On (Mon|Tue|Wed|Thu|Fri|Sat|Sun),/)[0];
   if(L.from === me){
     if(!forceOpen && CLOSING.test(L.snippet) && t.msgs.length > 2) return {k:"done", why:"Looks finished (your thank-you was last)", auto:true};
-    if(ext) return days >= settings().followDays ? {k:"nudge", why:`You wrote ${days} days ago. No answer yet`, days} : {k:"wguest", why:"Waiting for the guest", days};
-    return {k:"wboss", why:"Waiting for Mr. Ray", days};
+    if(ext) return days >= settings().followDays ? {k:"nudge", why:`You wrote ${days} days ago. No answer yet`, days} : {k:"wguest", why:`Waiting for ${G}`, days};
+    return {k:"wboss", why:`Waiting for ${R}`, days};
   }
   if(L.from === b){
-    if(!forceOpen && THANKS.test(short(L.snippet))) return {k:"done", why:"Mr. Ray closed it (" + short(L.snippet).slice(0,40) + ")", auto:true};
-    if(ext && !L.to.includes(me)) return {k:"wguest", why:"Mr. Ray replied to the guest", days};
-    return {k:"you", why: ext ? "Mr. Ray brought you in" : "Mr. Ray wrote to you", days};
+    if(!forceOpen && THANKS.test(short(L.snippet))) return {k:"done", why:R + " closed it (" + short(L.snippet).slice(0,40) + ")", auto:true};
+    if(ext && !L.to.includes(me)) return {k:"wguest", why:`${R} replied to ${G}`, days};
+    return {k:"you", why: /^\s*fwd?:/i.test(L.subject) ? `${R} forwarded this to you` : ext ? `${R} brought you in` : `${R} wrote to you`, days};
   }
-  if(!forceOpen && THANKS.test(short(L.snippet)) && t.msgs.length > 2) return {k:"done", why:"Guest said thanks", auto:true};
-  return {k:"you", why: `${guestOf(t).name.split(" ")[0]} replied`, days};
+  if(!forceOpen && THANKS.test(short(L.snippet)) && t.msgs.length > 2) return {k:"done", why:`${who(L)} said thanks`, auto:true};
+  return {k:"you", why: `${who(L)} replied`, days};
 }
-const GROUPS = [["you","Needs you","red"],["nudge","Follow up?","orange"],["wguest","Waiting on guest","yellow"],["wboss","Waiting on Mr. Ray","blue"],["snoozed","Snoozed","purple"],["done","Done","green"]];
+const GROUPS = [["you","Needs you","red"],["nudge","Follow up?","orange"],["wguest","Waiting for a reply","yellow"],["wboss","Waiting for your boss","blue"],["fyi","Starred updates","blue"],["snoozed","Snoozed","purple"],["done","Done","green"]];
+const TABS = [["ray","Mr. Ray"],["people","People"],["auto","Auto emails"]];
 
 /* ---------- Pita pops up: cute notification + sound ---------- */
 let ac = null;
@@ -174,14 +201,15 @@ async function sysNote(title, body, id){
 }
 function notifyNew(manual){
   const seen = ls.get(SEEN, null), first = !seen, nowSeen = {}, fresh = [];
-  threads.forEach(t => { nowSeen[t.id] = t.last.id; if(!first && seen[t.id] !== t.last.id && t.last.from !== me) fresh.push(t); });
+  threads.forEach(t => { nowSeen[t.id] = t.last.id; if(!first && seen[t.id] !== t.last.id && t.last.from !== me && kindOf(t) !== "auto") fresh.push(t); });
   ls.set(SEEN, nowSeen);
   fresh.slice(0, 3).forEach(t => {
-    const s = stateOf(t), who = t.last.from === boss() ? "Mr. Ray" : t.last.fromName.split(" ")[0];
-    const item = {id:t.id, title: s.k === "done" ? `${who} wrote back` : `📬 New from ${who}`, text: `${t.subject}: “${t.last.snippet.slice(0, 90)}${t.last.snippet.length > 90 ? "…" : ""}”`, mood: s.k === "done" ? "happy" : "surprised", soft: s.k === "done"};
+    const s = stateOf(t), L = t.last, w = who(L), fromBoss = L.from === boss();
+    const title = s.k === "done" ? `${w} wrote back` : fromBoss && /^\s*fwd?:/i.test(L.subject) ? `📬 ${w} forwarded an email` : fromBoss ? `📬 ${w} wrote to you` : kindOf(t) === "ray" ? `📬 ${w} replied` : `📬 New from ${w}`;
+    const item = {id:t.id, title, text: `${t.subject}${kindOf(t) === "ray" && !fromBoss ? " (with " + bossName() + ")" : ""}: “${t.last.snippet.slice(0, 90)}${t.last.snippet.length > 90 ? "…" : ""}”`, mood: s.k === "done" ? "happy" : "surprised", soft: s.k === "done"};
     pop(item); sysNote(item.title, item.text, t.id);
   });
-  if(fresh.length > 3) pop({title:`${fresh.length - 3} more new emails`, text:"Open Follow-ups to see them all.", mood:"asking"});
+  if(fresh.length > 3) pop({title:`${fresh.length - 3} more new emails`, text:"Open Emails to see them all.", mood:"asking"});
   // gentle follow-up nudges: once a day, only for threads that just crossed the limit
   const nd = ls.get(NUDGED, {}), d = today(), due = threads.filter(t => stateOf(t).k === "nudge" && nd[t.id] !== t.last.id);
   if(due.length && !first){
@@ -203,7 +231,7 @@ function schedule(){
 document.addEventListener("visibilitychange", () => { if(!document.hidden && tokenOk() && Date.now() - lastCheck > 45000) check(false); });
 
 /* ---------- views ---------- */
-let filter = "open";
+let filter = "open", tab = "ray";
 function render(){
   renderCard();
   const v = $("view-followups"); if(!v) return;
@@ -221,24 +249,31 @@ function render(){
 }
 function head(){
   const n = threads.filter(t => stateOf(t).k === "you").length, f = threads.filter(t => stateOf(t).k === "nudge").length;
-  return `<div class="card vhero"><div class="pita-wrap small-pita" id="mfPita"></div><div style="min-width:0"><div class="label">Guest emails</div><h2>Follow-ups</h2>
+  return `<div class="card vhero"><div class="pita-wrap small-pita" id="mfPita"></div><div style="min-width:0"><div class="label">Starred emails</div><h2>Follow-ups</h2>
     <p class="small">${threads.length ? (n || f ? `${n ? `<b>${n}</b> need${n>1?"":"s"} you` : ""}${n && f ? " · " : ""}${f ? `<b>${f}</b> to follow up` : ""}` : "All caught up ✨") : "Pita watches your starred emails for you."}</p></div></div>`;
 }
 let heroPita = null;
 function mountHero(){ const el = $("mfPita"); if(el && window.Pita && !el.childElementCount){ if(heroPita && heroPita.destroy) try{ heroPita.destroy(); }catch(e){} heroPita = window.Pita.create(el, {mood: threads.some(t => stateOf(t).k === "you") ? "asking" : "happy"}); } }
 function listHtml(){
   if(!threads.length) return `<div class="card"><p class="small">No starred emails found in the last ${settings().days} days.</p></div>`;
-  const by = {}; threads.forEach(t => { const s = stateOf(t); (by[s.k] = by[s.k] || []).push([t, s]); });
+  const cnt = k => threads.filter(t => kindOf(t) === k && ["you","nudge"].includes(stateOf(t).k)).length;
+  const tabs = `<div class="segs mf-tabs" role="group" aria-label="Which emails">${TABS.map(([k, l]) => { const n = threads.filter(t => kindOf(t) === k).length, need = k === "auto" ? 0 : cnt(k);
+    return `<button type="button" data-mf="tab" data-v="${k}" aria-pressed="${tab===k}">${esc(k === "ray" ? bossName() : l)} <span class="mf-n">${n}</span>${need ? `<span class="mf-need">${need}</span>` : ""}</button>`; }).join("")}</div>`;
+  const mine = threads.filter(t => kindOf(t) === tab);
+  const by = {}; mine.forEach(t => { const s = stateOf(t); (by[s.k] = by[s.k] || []).push([t, s]); });
   const open = GROUPS.filter(([k]) => k !== "done" && k !== "snoozed");
   const show = filter === "open" ? open : GROUPS;
-  const nOld = threads.filter(t => { const k = stateOf(t).k; return (k === "wguest" || k === "wboss" || k === "nudge") && Date.now() - t.last.date > 14*864e5; }).length;
-  return `<div class="segs" role="group" aria-label="Show"><button type="button" data-mf="filter" data-v="open" aria-pressed="${filter==="open"}">Open</button><button type="button" data-mf="filter" data-v="all" aria-pressed="${filter==="all"}">All</button></div>`
+  const nOld = mine.filter(t => { const k = stateOf(t).k; return (k === "wguest" || k === "wboss" || k === "nudge") && Date.now() - t.last.date > 14*864e5; }).length;
+  const hint = tab === "ray" ? `Everything ${bossName()} sent, forwarded or CC'd you on.` : tab === "people" ? "Starred emails from guests or anyone else, without " + bossName() + "." : "Starred emails from apps and websites. Pita stays quiet about these.";
+  const nAuto = tab === "auto" ? mine.filter(t => stateOf(t).k === "fyi").length : 0;
+  return tabs + `<p class="small mf-hint">${esc(hint)}</p>` + (!mine.length ? `<div class="card"><p class="small">Nothing here.</p></div>` : "") + `<div class="segs" role="group" aria-label="Show"><button type="button" data-mf="filter" data-v="open" aria-pressed="${filter==="open"}">Open</button><button type="button" data-mf="filter" data-v="all" aria-pressed="${filter==="all"}">All</button></div>`
     + show.map(([k, label, hue]) => { const rows = by[k] || []; if(!rows.length) return "";
-      return `<div class="section"><div class="section-head"><h2 class="mf-h mf-${hue}">${label}</h2><span class="muted mono">${rows.length}</span></div>`
+      return `<div class="section"><div class="section-head"><h2 class="mf-h mf-${hue}">${esc(k === "wboss" ? "Waiting for " + bossName() : label)}</h2><span class="muted mono">${rows.length}</span></div>`
         + rows.map(([t, s]) => { const gst = guestOf(t);
           return `<button class="card mf-row" type="button" data-mf="open" data-id="${esc(t.id)}"><div class="mf-top"><b>${esc(gst.name)}</b><span class="small muted">${esc(ago(t.last.date))}</span></div>
             <div class="mf-subj">${esc(t.subject)}</div><div class="small mf-why mf-${hue}">${esc(s.why)}</div>
-            <div class="small mf-snip">${esc((t.last.from === me ? "You: " : t.last.fromName.split(" ")[0] + ": ") + t.last.snippet.slice(0, 120))}</div></button>`; }).join("") + `</div>`; }).join("")
+            <div class="small mf-snip">${esc(who(t.last) + ": " + t.last.snippet.slice(0, 120))}</div></button>`; }).join("") + `</div>`; }).join("")
+    + (nAuto ? `<div class="btn-row"><button class="btn ghost small" type="button" data-mf="autodone">Mark all ${nAuto} auto emails as done</button></div>` : "")
     + (nOld ? `<div class="card"><p class="small">${nOld} open conversation${nOld>1?"s are":" is"} older than 2 weeks. If those trips are over, you can close them in one go.</p><div class="btn-row"><button class="btn ghost small" type="button" data-mf="closeold">Mark ${nOld} old one${nOld>1?"s":""} as done</button></div></div>` : "");
 }
 function setupHtml(){
@@ -260,7 +295,7 @@ function renderCard(){
   const st = settings(); if(!st.clientId){ c.hidden = true; return; }
   const n = threads.filter(t => stateOf(t).k === "you").length, f = threads.filter(t => stateOf(t).k === "nudge").length;
   c.hidden = false;
-  c.innerHTML = `<button class="mf-today" type="button" data-mf="goto"><span class="mf-ic">📬</span><span><b>Guest emails</b><br><span class="small">${!tokenOk() ? "Tap to reconnect Gmail" : busy && !threads.length ? "Pita is checking…" : n || f ? `${n ? n + (n > 1 ? " need you" : " needs you") : ""}${n && f ? " · " : ""}${f ? f + " to follow up" : ""}` : "All caught up ✨"}</span></span><span class="muted">›</span></button>`;
+  c.innerHTML = `<button class="mf-today" type="button" data-mf="goto"><span class="mf-ic">📬</span><span><b>Starred emails</b><br><span class="small">${!tokenOk() ? "Tap to reconnect Gmail" : busy && !threads.length ? "Pita is checking…" : n || f ? `${n ? n + (n > 1 ? " need you" : " needs you") : ""}${n && f ? " · " : ""}${f ? f + " to follow up" : ""}` : "All caught up ✨"}</span></span><span class="muted">›</span></button>`;
 }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); if(m < 1) return "just now"; if(m < 60) return m + " min ago"; const h = Math.round(m/60); if(h < 24) return h + " h ago"; const d = Math.round(h/24); return d === 1 ? "yesterday" : d + " days ago"; };
 
@@ -272,7 +307,7 @@ function openThread(id){
   openP(gst.name, `
     <p class="small"><b>${esc(t.subject)}</b></p>
     <div class="mf-state small">${esc(s.why)}</div>
-    <div class="mf-msgs">${t.msgs.slice(-6).map(m => `<div class="mf-msg ${m.from === me ? "me" : ""}"><div class="small"><b>${esc(m.from === me ? "You" : m.fromName)}</b> · ${esc(new Date(m.date).toLocaleString([], {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}))}</div><div class="small">${esc(m.snippet)}</div></div>`).join("")}</div>
+    <div class="mf-msgs">${t.msgs.slice(-6).map(m => `<div class="mf-msg ${m.from === me ? "me" : ""}"><div class="small"><b>${esc(m.from === me ? "You" : m.from === boss() ? bossName() + " (" + m.fromName + ")" : m.fromName)}</b> · ${esc(new Date(m.date).toLocaleString([], {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}))}</div><div class="small">${esc(m.snippet)}</div></div>`).join("")}</div>
     <div id="mfAi"></div>
     <div class="field"><label for="mfNote">My note</label><input class="in" id="mfNote" value="${esc(mk.note || "")}" placeholder="e.g. Ask Mr. Ray about the booties"></div>
     <div class="btn-row"><button class="btn" type="button" data-mf="ai" data-id="${esc(t.id)}">✨ Where did we stop? (AI)</button><a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">Open in Gmail</a></div>
@@ -337,6 +372,8 @@ document.addEventListener("click", async e => {
     case "check": audio(); check(true); break;
     case "settings": openSettings(); break;
     case "filter": filter = el.dataset.v; render(); break;
+    case "tab": tab = el.dataset.v; render(); break;
+    case "autodone": threads.forEach(x => { if(kindOf(x) === "auto" && stateOf(x).k === "fyi") setMark(x, {status:"done"}); }); toast("Done. Pita stays quiet about these."); break;
     case "open": openThread(id); break;
     case "ai": aiSummary(id); break;
     case "done": if(t){ setMark(t, {status:"done"}); closeP(); toast("Marked done ✓"); } break;
@@ -364,5 +401,5 @@ const obs = new MutationObserver(() => mountHero());
 const v0 = $("view-followups"); if(v0) obs.observe(v0, {childList:true});
 schedule();
 setTimeout(() => { if(tokenOk()) check(false); else render(); }, 1200);
-window.__followupsTools = {stateOf: t => stateOf(t), guestOf, THANKS, CLOSING, setThreads: (x, m) => { threads = x; me = m; }, query};
+window.__followupsTools = {stateOf: t => stateOf(t), guestOf, kindOf, who, THANKS, CLOSING, setThreads: (x, m) => { threads = x; me = m; }, query};
 })();
