@@ -158,11 +158,12 @@ function render(){
       <div class="lbar"><i style="width:${Math.round((typed+spoken)/(2*sents.length||1)*100)}%"></i></div>
       <p class="small" id="prSession">${esc(sessionLine(sc))}</p>
       <div class="btn-row">${next ? `<button class="btn" type="button" data-pr="go">${typed+spoken ? "Continue" : "Start my 1-hour session"}: ${esc(next.label)}</button>` : `<button class="btn" type="button" data-pr="rehearse">Full rehearsal (from memory)</button>`}
-      ${next ? `<button class="btn ghost small" type="button" data-pr="rehearse">Full rehearsal</button>` : ""}</div>
+      ${next ? `<button class="btn ghost small" type="button" data-pr="rehearse">Full rehearsal</button>` : ""}<button class="btn ghost small" type="button" data-pr="blankall">Blank test: one paragraph at a time</button></div>
+      <div class="btn-row">${essayGroups(sc).map((g, gi) => `<button class="btn ghost small" type="button" data-pr="full" data-g="${gi}">✍️ Full test: ${esc(g.label)}${g.best ? ` (best ${g.best}%)` : ""}</button>`).join("")}</div>
     </div>
     <div class="section"><h2>Slides</h2>${sc.slides.map((sl, i) => { const st = slideState(sc, i);
       return `<div class="card prslide"><div><b>${esc(sl.title)}</b><div class="small muted">${st.n} sentence${st.n>1?"s":""}</div></div>
-        <div class="prbtns"><button class="prchip ${st.typed ? "on" : ""}" type="button" data-pr="type" data-i="${i}">${st.typed ? "✓ " : ""}Type</button><button class="prchip ${st.spoken ? "on" : ""}" type="button" data-pr="speak" data-i="${i}">${st.spoken ? "✓ " : ""}Speak</button></div></div>`; }).join("")}</div>
+        <div class="prbtns"><button class="prchip ${st.typed ? "on" : ""}" type="button" data-pr="type" data-i="${i}">${st.typed ? "✓ " : ""}Type</button><button class="prchip ${st.spoken ? "on" : ""}" type="button" data-pr="speak" data-i="${i}">${st.spoken ? "✓ " : ""}Speak</button><button class="prchip ${blankBest(sc, i) >= BLANK_PASS ? "on" : ""}" type="button" data-pr="blank" data-i="${i}">${blankBest(sc, i) >= BLANK_PASS ? "✓ " : ""}Blank</button></div></div>`; }).join("")}</div>
     <details class="card"><summary><b>Settings</b> <span class="muted small">voice check, accent</span></summary>
       <div class="field"><label>Pita accepts a sentence when you say at least</label><div class="segs" role="group">${[75,85,95].map(n => `<button type="button" data-pr="strict" data-v="${n}" aria-pressed="${settings().strict===n}">${n}%</button>`).join("")}</div><p class="small muted">of the words correctly, and every number exactly.</p></div>
       <div class="field"><label>Listen in</label><div class="segs" role="group">${[["en-US","US English"],["en-GB","UK English"]].map(a => `<button type="button" data-pr="accent" data-v="${a[0]}" aria-pressed="${settings().accent===a[0]}">${a[1]}</button>`).join("")}</div></div>
@@ -176,6 +177,7 @@ function howHtml(){
   return `<div class="card"><h3>How to learn it in one hour</h3><ol class="small">
     <li><b>Type</b> each slide: first some words are missing, then all of them. No mistakes = you jump ahead. Already know a sentence? Tap <b>I know this</b>.</li>
     <li><b>Speak</b> the same slide: read each sentence aloud, then say it from memory. Pita moves on only when it's right.</li>
+    <li><b>Blank</b>: when you know a paragraph, write it all on an empty box with no hints. Pita marks every word.</li>
     <li>Go slide by slide (about 5 minutes each). Leave the last 10 minutes for the <b>Full rehearsal</b>.</li>
     <li>Sleep on it, then do one more full rehearsal tomorrow morning. Sleep locks memory in.</li></ol></div>`;
 }
@@ -356,8 +358,86 @@ function doneSentence(){
 }
 function finishType(){
   const sc = R.sc, si = R.si; bar(1,1);
-  $("prQ").innerHTML = `<div class="lend"><h2>Typed from memory ✓</h2><p>${esc(sc.slides[si].title)} is in your fingers. Now say it out loud.</p><div class="btn-row"><button class="btn" type="button" data-pr="speak" data-i="${si}">Speak this slide</button><button class="btn ghost" type="button" data-pr="close">Back</button></div></div>`;
+  $("prQ").innerHTML = `<div class="lend"><h2>Typed from memory ✓</h2><p>${esc(sc.slides[si].title)} is in your fingers. Test it on a blank page, or say it out loud.</p><div class="btn-row"><button class="btn" type="button" data-pr="blank" data-i="${si}">Blank test</button><button class="btn ghost" type="button" data-pr="speak" data-i="${si}">Speak this slide</button><button class="btn ghost" type="button" data-pr="close">Back</button></div></div>`;
   say("Great typing! Your hands know it. Let's train your voice next.", "love");
+}
+
+/* ---------- Blank test: write the whole paragraph with no hints ---------- */
+const BLANK_PASS = 90;
+const slideText = sl => sl.items.filter(i => i.t === "s").map(i => i.x).join(" ");
+const blankBest = (sc, si) => ((sc.blank || {})[hash(slideText(sc.slides[si]))] || 0);
+function startBlank(si, all){
+  const sc = cur(), sl = sc.slides[si];
+  R = {mode:"blank", si, sc, sl, all: !!all, tries:0};
+  shell(sl.title, all ? `Blank test · paragraph ${si+1} of ${sc.slides.length}` : "Blank test · no hints");
+  bar(all ? si : 0, all ? sc.slides.length : 1);
+  const n = words(slideText(sl)).length;
+  $("prQ").innerHTML = `<div class="lq"><div class="label">Write the whole paragraph from memory (about ${n} words)</div>
+    <textarea class="in prblank" id="prBl" rows="9" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Start typing…"></textarea>
+    <div class="small muted" id="prBlN">0 / ${n} words</div>
+    <div class="btn-row"><button class="btn" type="button" data-pr="blankcheck">Check</button>${all ? `<button class="btn ghost small" type="button" data-pr="blanknext">Skip</button>` : ""}</div></div>`;
+  const ta = $("prBl"); ta.addEventListener("input", () => { $("prBlN").textContent = `${words(ta.value).length} / ${n} words`; });
+  setTimeout(() => ta.focus(), 80);
+  say("No hints this time. Write it all, then tap Check.", "strict");
+}
+// slides grouped by "Essay 1", "Essay 2"… in their titles; with no such names, the whole script is one group
+function essayGroups(sc){
+  const gs = [], byKey = {};
+  sc.slides.forEach((sl, i) => {
+    const m = sl.title.replace(/^slide\s*\d+\s*:\s*/i, "").match(/\b(essay|part|section|chapter|speech|text)\s*\d+/i);
+    const k = m ? m[0].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase()) : "Whole script";
+    if(!byKey[k]){ byKey[k] = {label:k, sis:[]}; gs.push(byKey[k]); }
+    byKey[k].sis.push(i);
+  });
+  const out = gs.length > 1 ? gs.concat([{label:"Everything", sis: sc.slides.map((_, i) => i)}]) : gs;
+  out.forEach(g => { g.best = ((sc.blank || {})[hash(g.sis.map(i => slideText(sc.slides[i])).join(" "))] || 0); });
+  return out;
+}
+function startFull(gi){
+  const sc = cur(), g = essayGroups(sc)[gi]; if(!g) return;
+  const items = [], parts = [];
+  g.sis.forEach(i => { const its = sc.slides[i].items.filter(x => x.t === "s"); items.push(...its); parts.push(words(its.map(x => x.x).join(" ")).length); });
+  R = {mode:"blank", full:true, gi, label:g.label, si:g.sis[0], sis:g.sis, sc, sl:{title:g.label, items}, parts, all:false, tries:0, t0:Date.now()};
+  shell("Full test: " + g.label, "All paragraphs · no hints");
+  bar(0, 1);
+  const n = words(items.map(x => x.x).join(" ")).length;
+  $("prQ").innerHTML = `<div class="lq"><div class="label">Write the whole ${esc(g.label.toLowerCase())} from memory: ${g.sis.length} parts, about ${n} words. Start a new paragraph with Enter.</div>
+    <textarea class="in prblank prfull" id="prBl" rows="18" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Title, introduction, body 1…"></textarea>
+    <div class="small muted" id="prBlN">0 / ${n} words · 0:00</div>
+    <div class="btn-row"><button class="btn" type="button" data-pr="blankcheck">Check</button></div></div>`;
+  const ta = $("prBl"), upd = () => { const sec = Math.round((Date.now() - R.t0) / 1000); const c = $("prBlN"); if(c) c.textContent = `${words(ta.value).length} / ${n} words · ${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`; };
+  ta.addEventListener("input", upd); clearInterval(startFull.tm); startFull.tm = setInterval(() => { if(!R || !R.full || !$("prBl")) return clearInterval(startFull.tm); upd(); }, 1000);
+  setTimeout(() => ta.focus(), 80);
+  say("The real exam! Write everything, no hints. Take your time.", "strict");
+}
+function blankCheck(){
+  const target = words(slideText(R.sl)), typed = words($("prBl").value);
+  const T = target.map(normW), S = typed.map(normW);
+  const near = (a, b) => a === b || (a.length >= 5 && !/\d/.test(a) && lev(a, b) <= 1);
+  const m = T.length, n = S.length, L = Array.from({length:m+1}, () => new Array(n+1).fill(0));
+  for(let i=m-1;i>=0;i--) for(let j=n-1;j>=0;j--) L[i][j] = near(T[i],S[j]) ? L[i+1][j+1]+1 : Math.max(L[i+1][j], L[i][j+1]);
+  const st = new Array(m).fill("miss"); let i = 0, j = 0;
+  while(i<m && j<n){ if(near(T[i],S[j])){ st[i] = T[i] === S[j] ? "ok" : "typo"; i++; j++; } else if(L[i+1][j] >= L[i][j+1]) i++; else j++; }
+  const okN = st.filter(x => x !== "miss").length, score = Math.round(okN / Math.max(1, m) * 100);
+  const numMiss = T.map((t,k) => /\d/.test(t) && st[k] !== "ok" ? target[k].replace(/^[^\w$]+|[^\w%]+$/g, "") : null).filter((x, k, arr) => x && arr.indexOf(x) === k);
+  const extra = Math.max(0, n - okN);
+  const pass = score >= BLANK_PASS && !numMiss.length;
+  const brk = new Set(), worst = [];
+  if(R.full){ clearInterval(startFull.tm); let k = 0; R.parts.forEach((c, pi) => { if(k) brk.add(k); const seg = st.slice(k, k + c), ok = seg.filter(x => x !== "miss").length; if(c && ok / c < .9) worst.push(R.sc.slides[R.sis[pi]].title.replace(/^slide\s*\d+\s*:\s*/i, "")); k += c; }); }
+  R.tries++;
+  const sc = R.sc, key = hash(slideText(R.sl)), b = Object.assign({}, sc.blank || {});
+  if(score > (b[key] || 0)){ b[key] = score; sc.blank = b; put("scripts", Object.assign({}, sc, {blank:b})); }
+  if(pass){ const patch = {}; R.sl.items.forEach(it => { if(it.t === "s") patch[hash(it.x)] = {t:4}; }); setPg(sc, patch); }
+  const last = R.all && R.si >= sc.slides.length - 1;
+  $("prQ").innerHTML = `<div class="lq"><div class="lscore">${score}%</div>
+    <div class="small">${okN} of ${m} words right${extra ? ` · ${extra} extra or different word${extra>1?"s":""}` : ""}${numMiss.length ? ` · <b class="neg">check: ${esc(numMiss.join(", "))}</b>` : ""}</div>
+    ${R.full ? `<div class="small">Time: ${Math.floor((Date.now()-R.t0)/60000)} min ${Math.round((Date.now()-R.t0)/1000)%60} s${R.full && worst.length ? ` · weakest: ${esc(worst.join(", "))}` : ""}</div>` : ""}
+    <div class="prsent prcheck">${target.map((w,k) => `${brk.has(k) ? "<br><br>" : ""}<span class="pw ${st[k]}">${esc(w)}</span>`).join(" ")}</div>
+    <p class="small muted">Green = right · orange = small typo · red = missed. Numbers and names must be exact.</p>
+    <div class="btn-row">${pass ? (R.all && !last ? `<button class="btn" type="button" data-pr="blanknext">Next paragraph</button>` : `<button class="btn" type="button" data-pr="close">Done</button>`) : `<button class="btn" type="button" data-pr="blankagain">Try again</button>`}
+    ${!pass && !R.full ? `<button class="btn ghost small" type="button" data-pr="type" data-i="${R.si}">Practise with gaps</button>${R.all && !last ? `<button class="btn ghost small" type="button" data-pr="blanknext">Next anyway</button>` : ""}` : ""}</div></div>`;
+  if(pass) say(score === 100 ? "Perfect! Every word from memory!" : "You know this paragraph! The small slips are fine.", "love");
+  else say(numMiss.length && score >= BLANK_PASS ? "Almost! Only the numbers need fixing. Look at the red ones, then try again." : `${score}%. Read the red words once, then write it again from the top.`, "asking");
 }
 
 /* ---------- Technique 2: say it ---------- */
@@ -581,6 +661,12 @@ document.addEventListener("click", e => {
     case "type": startType(+el.dataset.i); break;
     case "speak": stopListening(); startSpeak(+el.dataset.i); break;
     case "rehearse": stopListening(); startRehearsal(); break;
+    case "blank": stopListening(); startBlank(+el.dataset.i, false); break;
+    case "blankall": stopListening(); startBlank(0, true); break;
+    case "blankcheck": if(R && R.mode === "blank"){ if(!words($("prBl").value).length){ toast("Write the paragraph first."); break; } blankCheck(); } break;
+    case "blankagain": if(R && R.mode === "blank"){ R.full ? startFull(R.gi) : startBlank(R.si, R.all); } break;
+    case "full": stopListening(); startFull(+el.dataset.g); break;
+    case "blanknext": if(R && R.mode === "blank"){ const nx = R.si + 1; if(nx < R.sc.slides.length) startBlank(nx, true); else closeRun(); } break;
     case "close": closeRun(); break;
     case "tskip": if(R && R.mode==="type" && R.wi < R.ws.length){ // she knows this sentence: mark it typed and drop its remaining steps
       const kk = R.step.k; setPg(R.sc, {[hash(R.sl.items[kk].x)]: {t:4}});
