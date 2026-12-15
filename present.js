@@ -158,12 +158,12 @@ function render(){
       <div class="lbar"><i style="width:${Math.round((typed+spoken)/(2*sents.length||1)*100)}%"></i></div>
       <p class="small" id="prSession">${esc(sessionLine(sc))}</p>
       <div class="btn-row">${next ? `<button class="btn" type="button" data-pr="go">${typed+spoken ? "Continue" : "Start my 1-hour session"}: ${esc(next.label)}</button>` : `<button class="btn" type="button" data-pr="rehearse">Full rehearsal (from memory)</button>`}
-      ${next ? `<button class="btn ghost small" type="button" data-pr="rehearse">Full rehearsal</button>` : ""}<button class="btn ghost small" type="button" data-pr="blankall">Blank test: one paragraph at a time</button></div>
+      ${next ? `<button class="btn ghost small" type="button" data-pr="rehearse">Full rehearsal</button>` : ""}<button class="btn ghost small" type="button" data-pr="ptype" data-i="0" data-all="1">¶ Type whole paragraphs</button><button class="btn ghost small" type="button" data-pr="blankall">Blank test: one paragraph at a time</button></div>
       <div class="btn-row">${essayGroups(sc).map((g, gi) => `<button class="btn ghost small" type="button" data-pr="full" data-g="${gi}">✍️ Full test: ${esc(g.label)}${g.best ? ` (best ${g.best}%)` : ""}</button>`).join("")}</div>
     </div>
     <div class="section"><h2>Slides</h2>${sc.slides.map((sl, i) => { const st = slideState(sc, i);
       return `<div class="card prslide"><div><b>${esc(sl.title)}</b><div class="small muted">${st.n} sentence${st.n>1?"s":""}</div></div>
-        <div class="prbtns"><button class="prchip ${st.typed ? "on" : ""}" type="button" data-pr="type" data-i="${i}">${st.typed ? "✓ " : ""}Type</button><button class="prchip ${st.spoken ? "on" : ""}" type="button" data-pr="speak" data-i="${i}">${st.spoken ? "✓ " : ""}Speak</button><button class="prchip ${blankBest(sc, i) >= BLANK_PASS ? "on" : ""}" type="button" data-pr="blank" data-i="${i}">${blankBest(sc, i) >= BLANK_PASS ? "✓ " : ""}Blank</button></div></div>`; }).join("")}</div>
+        <div class="prbtns"><button class="prchip ${st.typed ? "on" : ""}" type="button" data-pr="type" data-i="${i}">${st.typed ? "✓ " : ""}Type</button><button class="prchip ${st.spoken ? "on" : ""}" type="button" data-pr="speak" data-i="${i}">${st.spoken ? "✓ " : ""}Speak</button><button class="prchip" type="button" data-pr="ptype" data-i="${i}">¶ Type</button><button class="prchip ${blankBest(sc, i) >= BLANK_PASS ? "on" : ""}" type="button" data-pr="blank" data-i="${i}">${blankBest(sc, i) >= BLANK_PASS ? "✓ " : ""}Blank</button></div></div>`; }).join("")}</div>
     <details class="card"><summary><b>Settings</b> <span class="muted small">voice check, accent</span></summary>
       <div class="field"><label>Pita accepts a sentence when you say at least</label><div class="segs" role="group">${[75,85,95].map(n => `<button type="button" data-pr="strict" data-v="${n}" aria-pressed="${settings().strict===n}">${n}%</button>`).join("")}</div><p class="small muted">of the words correctly, and every number exactly.</p></div>
       <div class="field"><label>Listen in</label><div class="segs" role="group">${[["en-US","US English"],["en-GB","UK English"]].map(a => `<button type="button" data-pr="accent" data-v="${a[0]}" aria-pressed="${settings().accent===a[0]}">${a[1]}</button>`).join("")}</div></div>
@@ -177,6 +177,7 @@ function howHtml(){
   return `<div class="card"><h3>How to learn it in one hour</h3><ol class="small">
     <li><b>Type</b> each slide: first some words are missing, then all of them. No mistakes = you jump ahead. Already know a sentence? Tap <b>I know this</b>.</li>
     <li><b>Speak</b> the same slide: read each sentence aloud, then say it from memory. Pita moves on only when it's right.</li>
+    <li><b>¶ Type</b>: the whole paragraph at once, every word hidden as ___. Too many hints and it starts again.</li>
     <li><b>Blank</b>: when you know a paragraph, write it all on an empty box with no hints. Pita marks every word.</li>
     <li>Go slide by slide (about 5 minutes each). Leave the last 10 minutes for the <b>Full rehearsal</b>.</li>
     <li>Sleep on it, then do one more full rehearsal tomorrow morning. Sleep locks memory in.</li></ol></div>`;
@@ -281,19 +282,27 @@ function startType(si){
   say("Type the missing words. Don't guess wildly: a wrong letter shows the word, bit by bit.", "happy");
   nextType();
 }
+// Paragraph typing: like Type level 3, but the whole paragraph at once (every word hidden as ___)
+function startParaType(si, all){
+  const sc = cur(), sl = sc.slides[si];
+  R = {mode:"type", para:true, all:!!all, si, sc, sl, plan:[{k:"P", lv:3}], pos:0, hints:0, wrong:{}, review:[], round:0};
+  shell(sl.title, all ? `Whole paragraph · ${si+1} of ${sc.slides.length}` : "Type the whole paragraph");
+  say("The whole paragraph, every word hidden. A wrong letter shows the word bit by bit.", "strict");
+  nextType();
+}
 function nextType(){
   if(!R) return;
   const {plan, sl} = R;
   if(R.pos >= plan.length){ finishType(); return; }
-  const step = plan[R.pos], it = sl.items[step.k], ws = words(it.x);
+  const step = plan[R.pos], P = step.k === "P", it = P ? {x: slideText(sl)} : sl.items[step.k], ws = words(it.x);
   R.step = step; R.ws = ws; R.hid = hideSet(ws, step.lv); R.wi = 0; R.hint = {}; R.miss = 0;
-  bar(R.pos, plan.length);
-  const lvName = step.lv===4 ? "Final check from memory" : `Level ${step.lv} of 3`;
-  const cues = cuesBefore(sl, step.k).map(c => `<div class="prcue">${esc(c)}</div>`).join("");
+  bar(P ? 0 : R.pos, P ? ws.length : plan.length);
+  const lvName = P ? `Whole paragraph · ${ws.length} words${R.round ? ` · try ${R.round + 1}` : ""}` : step.lv===4 ? "Final check from memory" : `Level ${step.lv} of 3`;
+  const cues = P ? "" : cuesBefore(sl, step.k).map(c => `<div class="prcue">${esc(c)}</div>`).join("");
   $("prQ").innerHTML = `<div class="lq"><div class="label">${lvName}</div>${cues}<div class="prsent" id="prSent"></div>
     <input class="in prtype" id="prIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="Type the next word">
-    <div class="btn-row"><button class="btn ghost small" type="button" data-pr="hint">Hint</button><button class="btn ghost small" type="button" data-pr="hear">🔊 Hear it</button><button class="btn ghost small" type="button" data-pr="tskip">I know this ⏭</button></div>
-    <button class="linkbtn small" type="button" data-pr="tslide" style="align-self:center">I know this whole slide: go to Speak</button></div>`;
+    <div class="btn-row"><button class="btn ghost small" type="button" data-pr="hint">Hint</button><button class="btn ghost small" type="button" data-pr="hear">🔊 Hear it</button>${P ? "" : `<button class="btn ghost small" type="button" data-pr="tskip">I know this ⏭</button>`}</div>
+    ${P ? "" : `<button class="linkbtn small" type="button" data-pr="tslide" style="align-self:center">I know this whole slide: go to Speak</button>`}</div>`;
   drawSent(); const inp = $("prIn"); inp.addEventListener("input", typed); inp.addEventListener("keydown", e => { if(e.key==="Enter" || e.key===" "){ e.preventDefault(); typed(null, true); } });
   setTimeout(() => inp.focus(), 60);
   if(step.lv===4 && R.pos>0 && plan[R.pos-1].lv!==4) say("Final check: these sentences once more, all from memory.", "strict");
@@ -329,10 +338,12 @@ function typed(e, commit){
 function accept(){
   if(R.hint[R.wi]) R.hints++;
   R.wi++; $("prIn").value = "";
+  if(R.para) bar(R.wi, R.ws.length);
   if(R.wi >= R.ws.length){ doneSentence(); return; }
   drawSent();
 }
 function doneSentence(){
+  if(R.step.k === "P"){ donePara(); return; }
   const step = R.step, k = hash(R.sl.items[step.k].x), hinted = Object.keys(R.hint).length;
   drawSent();
   const p = pg(R.sc, k);
@@ -355,6 +366,25 @@ function doneSentence(){
   }
   R.pos++;
   setTimeout(nextType, 650);
+}
+function donePara(){
+  const hinted = Object.keys(R.hint).length, allow = Math.max(1, Math.round(R.ws.length * 0.03));
+  drawSent();
+  if(hinted > allow){
+    R.round++;
+    say(`${hinted} words needed hints. Again from the top, you're getting closer!`, "strict");
+    setTimeout(nextType, 1400);   // same paragraph again, all words hidden
+    return;
+  }
+  const patch = {}; R.sl.items.forEach(it => { if(it.t === "s") patch[hash(it.x)] = {t:4}; }); setPg(R.sc, patch);
+  const sc = R.sc, si = R.si, next = si + 1 < sc.slides.length ? si + 1 : -1;
+  bar(1, 1);
+  setTimeout(() => {
+    if(!R || !R.para) return;
+    $("prQ").innerHTML = `<div class="lend"><h2>Whole paragraph from memory ✓</h2><p>${hinted ? `Only ${hinted} hint${hinted > 1 ? "s" : ""}.` : "No hints at all!"} ${esc(sc.slides[si].title)} is yours.</p>
+      <div class="btn-row">${next >= 0 ? `<button class="btn" type="button" data-pr="ptype" data-i="${next}" data-all="${R.all ? 1 : ""}">Next paragraph</button>` : ""}<button class="btn ghost" type="button" data-pr="blank" data-i="${si}">Blank test</button><button class="btn ghost" type="button" data-pr="close">Back</button></div></div>`;
+  }, 700);
+  say(hinted ? "Great! The whole paragraph, almost no help." : "Perfect paragraph from memory!", "love");
 }
 function finishType(){
   const sc = R.sc, si = R.si; bar(1,1);
@@ -638,7 +668,7 @@ function finishRehearse(){
 
 /* ---------- speaking the model sentence ---------- */
 function hear(){
-  const it = R && (R.it || (R.sl && R.sl.items[R.step.k])); if(!it) return;
+  const it = R && (R.it || (R.step && R.step.k === "P" ? {x: slideText(R.sl)} : R.sl && R.sl.items[R.step.k])); if(!it) return;
   const wasOn = recWant, cb = onHeard; if(wasOn) stopListening();
   const done = () => { if(wasOn && R && R.mode!=="type") startListening(cb); };
   if(rp) rp.state("speak");
@@ -659,6 +689,7 @@ document.addEventListener("click", e => {
     case "pick": curId = el.dataset.id; render(); break;
     case "go": { if(!sc) break; const s = session(); if(!s || s.id!==sc.id || Date.now()-s.start > 2*3600000) startSession(sc); const n = nextStep(sc); if(!n) break; n.kind==="type" ? startType(n.i) : startSpeak(n.i); break; }
     case "type": startType(+el.dataset.i); break;
+    case "ptype": stopListening(); startParaType(+el.dataset.i, !!el.dataset.all); break;
     case "speak": stopListening(); startSpeak(+el.dataset.i); break;
     case "rehearse": stopListening(); startRehearsal(); break;
     case "blank": stopListening(); startBlank(+el.dataset.i, false); break;
