@@ -57,16 +57,18 @@ const css = document.createElement("style");
 css.textContent = `
 .lb-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .lb-stats .stat:nth-child(4){background:var(--soft)}
-.lb-office{background:linear-gradient(180deg,var(--blue-soft),var(--pink-soft));border:1px solid var(--line);border-radius:22px;padding:8px;box-shadow:var(--shadow);overflow:hidden}
-.lb-office svg{display:block;width:100%;height:auto;image-rendering:pixelated}
-.lb-office [data-hit]{cursor:pointer;outline:none}
-.lb-office [data-hit]:focus-visible .lb-hl{stroke:var(--pink-ink);stroke-width:2}
-.lb-office [data-hit]:hover .lb-hl{stroke:#E987A8;stroke-width:1.5}
-.lb-bob{animation:lbBob 2.4s ease-in-out infinite}
-.lb-type{animation:lbType .5s steps(2) infinite}
-@keyframes lbBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
-@keyframes lbType{0%{transform:translateY(0)}100%{transform:translateY(-1px)}}
-@media (prefers-reduced-motion: reduce){.lb-bob,.lb-type{animation:none}}
+.lb-office{position:relative;width:100%;border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:var(--shadow);background:#FFF4EA}
+.lb-canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.lb-hit{position:absolute;border:0;background:transparent;border-radius:8px;padding:0;cursor:pointer}
+.lb-hit:hover{background:rgba(255,255,255,.18);box-shadow:0 0 0 2px rgba(233,135,168,.55)}
+.lb-hit:focus-visible{outline:3px solid var(--pink-ink);outline-offset:1px}
+.lb-bub{position:absolute;transform:translate(-50%,-100%);font-size:clamp(9px,2.3vw,12px);font-weight:800;line-height:1.15;padding:3px 7px;border-radius:9px;white-space:nowrap;pointer-events:none;background:#fff;color:var(--ink);border:1.5px solid currentColor;box-shadow:0 2px 0 rgba(75,55,66,.12)}
+.lb-bub::after{content:"";position:absolute;left:50%;bottom:-5px;width:7px;height:7px;background:inherit;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateX(-50%) rotate(45deg)}
+.lb-bub.lb-win{background:#FFF7DC;color:#80600F}.lb-bub.lb-warn{background:#FFF1C9;color:#9A5A00}.lb-bub.lb-good{background:#E3F4EA;color:#2F7350}.lb-bub.lb-bad{background:#FDE8EF;color:#A8436A}.lb-bub.lb-info{background:#EAF4FC;color:#2F6A9E}
+.lb-tagp{position:absolute;transform:translate(-50%,0);font-size:clamp(8.5px,2.1vw,11px);font-weight:800;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.92);color:var(--ink);white-space:nowrap;pointer-events:none;box-shadow:0 1px 0 rgba(75,55,66,.12)}
+.lb-tagp.gold{background:#FFF7DC;color:#80600F}.lb-tagp.blue{background:#EAF4FC;color:#2F6A9E}.lb-tagp.soft{background:rgba(255,255,255,.7);color:var(--muted)}
+.lb-tagp.sign{background:transparent;box-shadow:none;color:#A8436A;font-family:var(--f-display);letter-spacing:.06em}
+.lb-zone{position:absolute;font-size:clamp(8px,2vw,10.5px);font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--pink-ink);pointer-events:none}
 .lb-legend{display:flex;flex-wrap:wrap;gap:6px}
 .lb-tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--shadow)}
 .lb-table{border-collapse:collapse;width:100%;min-width:720px;font-size:.88rem}
@@ -89,45 +91,11 @@ css.textContent = `
 `;
 document.head.appendChild(css);
 
-/* ---------- pixel office (isometric SVG) ---------- */
-const TW = 16, TH = 8; // half tile size in px
-let OX = 0, OY = 0, VW = 400;
-const iso = (x,y,z) => [OX + (x-y)*TW, OY + (x+y)*TH - (z||0)];
-const pts = a => a.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
-function box(x,y,w,d,h,z,top,left,right,extra){
-  const a = iso(x,y,z+h), b = iso(x+w,y,z+h), c = iso(x+w,y+d,z+h), e = iso(x,y+d,z+h);
-  const b0 = iso(x+w,y,z), c0 = iso(x+w,y+d,z), e0 = iso(x,y+d,z);
-  return `<polygon points="${pts([e,c,c0,e0])}" fill="${left}"/><polygon points="${pts([b,c,c0,b0])}" fill="${right}"/><polygon points="${pts([a,b,c,e])}" fill="${top}" ${extra||""}/>`;
-}
-// chibi worker made of pixel blocks; (sx,sy) = feet position on screen
-const HAIR = ["#6B4A3A","#3E2C2A","#B9785A","#E8B96A","#8E6CCB","#5B7FB8"];
-const SHIRT = ["#EE9AB5","#8DBBE5","#F0CC5C","#8FCFAE","#B9A6E3","#F2B38A"];
-function chibi(sx, sy, seed, typing, bow){
-  const h = HAIR[seed % HAIR.length], s = SHIRT[(seed*7+3) % SHIRT.length];
-  const px = (x,y,w,hh,c) => `<rect x="${(sx+x*2).toFixed(1)}" y="${(sy+y*2).toFixed(1)}" width="${w*2}" height="${hh*2}" fill="${c}"/>`;
-  let g = "";
-  g += px(-3,-6,6,4,s);           // body
-  g += px(-4,-5,1,2,s) + px(3,-5,1,2,s); // arms
-  g += px(-4,-3,1,1,"#FBD9C4") + px(3,-3,1,1,"#FBD9C4"); // hands
-  g += px(-4,-14,8,8,"#FBD9C4");   // face
-  g += px(-5,-15,10,3,h) + px(-5,-12,2,4,h) + px(3,-12,2,4,h); // hair
-  g += px(-2,-10,1,2,"#4B3742") + px(1,-10,1,2,"#4B3742"); // eyes
-  g += px(-4,-8,1,1,"#F4AFC4") + px(3,-8,1,1,"#F4AFC4"); // blush
-  if(bow) g += px(-2,-17,2,2,"#E987A8") + px(1,-17,2,2,"#E987A8") + px(0,-16,1,1,"#A8436A");
-  return `<g class="${typing ? "lb-type" : "lb-bob"}" style="transform-origin:${sx}px ${sy}px">${g}</g>`;
-}
-function balloon(sx, sy, text, tone){
-  const bg = {warn:"#FFF4D1", good:"#E3F4EA", win:"#FFF7DC", bad:"#FDE8EF", info:"#EAF4FC"}[tone] || "#FFFFFF";
-  const fg = {warn:"#80600F", good:"#2F7350", win:"#80600F", bad:"#A8436A", info:"#2F6A9E"}[tone] || "#4B3742";
-  const w = Math.max(34, text.length*4.6 + 10);
-  const tip = sx; sx = Math.min(Math.max(sx, w/2+3), VW-w/2-3);
-  return `<g><rect x="${(sx-w/2).toFixed(1)}" y="${(sy-13).toFixed(1)}" width="${w.toFixed(1)}" height="13" rx="4" fill="${bg}" stroke="${fg}" stroke-width=".8"/>`+
-    `<polygon points="${tip-3},${sy} ${tip+3},${sy} ${tip},${sy+4}" fill="${bg}" stroke="${fg}" stroke-width=".8"/><rect x="${tip-2.6}" y="${sy-1.2}" width="5.2" height="1.6" fill="${bg}"/>`+
-    `<text x="${sx}" y="${(sy-4).toFixed(1)}" text-anchor="middle" font-family="Nunito,Segoe UI,sans-serif" font-size="7.4" font-weight="800" fill="${fg}">${esc(text)}</text></g>`;
-}
+/* ---------- pixel office (top-down pixel art on a canvas, text and buttons as HTML on top) ---------- */
+const OW = 200; // logical canvas width in pixels; the canvas is scaled up with crisp pixels
 function bubbleFor(l){
   if(l.jenis==="Menang") return ["Juara!", "win"];
-  if(l.jenis==="Tidak lolos") return ["Selesai", "bad"];
+  if(l.jenis==="Tidak lolos") return ["Istirahat dulu", "bad"];
   const d = daysTo(l.deadline);
   if(d!==null && d>=0 && d<=3) return ["Deadline dekat!", "warn"];
   if(d!==null && d<0 && l.status!=="Nunggu pengumuman" && l.status!=="Selesai") return ["Lewat deadline", "warn"];
@@ -135,96 +103,269 @@ function bubbleFor(l){
 }
 const nick = l => str(l.singkat).trim() || short(str(l.nama).split(/[ ,]/)[0], 10);
 const short = (s, n) => { s = str(s); return s.length>n ? s.slice(0,n-1).trim()+"…" : s; };
-function hit(kind, id, label, inner){
-  return `<g data-hit="${kind}" data-id="${esc(id||"")}" role="button" tabindex="0" aria-label="${esc(label)}">${inner}</g>`;
+const hashN = s => { let h = 7; for(const ch of str(s)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return h; };
+
+const PAL = {
+  ink:"#4B3742", wall:"#F6EEF8", wallTop:"#EADCF0", trim:"#E3CFE0", base:"#E7D3E0",
+  plank:"#FFF4EA", plank2:"#FBEADD", seam:"#F1DCCB",
+  wood:"#EBCDAA", woodTop:"#F6E0C4", woodDark:"#D2AC84", woodShade:"#C69C74",
+  pink:"#F8C9D7", pinkDeep:"#EE9AB5", pinkInk:"#A8436A", blue:"#CBE3F7", blueDeep:"#8DBBE5", yellow:"#FCEBA9", gold:"#F0CC5C", goldDeep:"#C99A2E",
+  lav:"#E4DAF5", lavDeep:"#B9A6E3", mint:"#BFE6CF", mintDeep:"#8FCFAE", leaf:"#7BC29E", leafDark:"#5FA884",
+  white:"#FFFFFF", chair:"#E9A6BE", chairDark:"#D98BA6"
+};
+const SKIN = ["#FCDCC8","#F6CDB2","#EDBB98","#D9A17C"];
+const HAIRC = ["#5A3D33","#2F2328","#9A6248","#8C4F3A","#7E5FB8","#4F72A8","#C0627F"];
+const SHIRTC = ["#F4AFC4","#9CC7EC","#F5D66E","#9ED9BA","#C3B2EA","#F6BE98","#FFFFFF"];
+
+function officeLayout(){
+  const L = lombas();
+  const active = L.filter(l => l.jenis==="Masih jalan");
+  const done = L.filter(l => l.jenis!=="Masih jalan");
+  const desks = active.slice();
+  while(desks.length < 3 || desks.length % 3) desks.push(null);
+  const rowsA = desks.length/3;
+  const yA = 54, cellH = 50;
+  const yB = yA + rowsA*cellH + 14;
+  const yC = yB + 58;
+  const loungeSeats = [];
+  const sofaY = yC + 18;
+  [[10,sofaY],[28,sofaY],[46,sofaY],[76,sofaY+2],[98,sofaY+2]].forEach(p => loungeSeats.push({x:p[0], y:p[1], kind: p[0]<70 ? "sofa" : "arm"}));
+  for(let i=loungeSeats.length; i<done.length; i++){ const k = i-5; loungeSeats.push({x:10 + (k%5)*22, y:yC+50 + Math.floor(k/5)*22, kind:"bean"}); }
+  const extraRows = Math.max(0, Math.ceil((done.length-5)/5));
+  const H = yC + 70 + extraRows*22;
+  return {L, active, done, desks, rowsA, yA, cellH, yB, yC, sofaY, loungeSeats, H};
 }
-function officeSVG(){
-  const L = lombas(), T = tasks(), C = certs();
-  const cols = 3, rows = Math.max(1, Math.ceil(L.length/cols));
-  const GW = 10, GD = 5 + rows*3; // floor size in tiles
-  const W = (GW+GD)*TW + 20, H = (GW+GD)*TH + 120;
-  OX = GD*TW + 10; OY = 70; VW = W;
-  const items = []; // {k: depth, svg}
-  // floor
-  let floor = "";
-  for(let x=0;x<GW;x++) for(let y=0;y<GD;y++){
-    const c = (x+y)%2 ? "#FFF3F6" : "#FDE3EC";
-    floor += `<polygon points="${pts([iso(x,y),iso(x+1,y),iso(x+1,y+1),iso(x,y+1)])}" fill="${c}"/>`;
-  }
-  // walls
-  const wallH = 54;
-  const wl = `<polygon points="${pts([iso(0,0,wallH),iso(0,GD,wallH),iso(0,GD),iso(0,0)])}" fill="#EAF4FC"/>`+
-             `<polygon points="${pts([iso(0,0,wallH),iso(GW,0,wallH),iso(GW,0),iso(0,0)])}" fill="#F6FAFE"/>`+
-             `<polyline points="${pts([iso(0,GD,wallH),iso(0,0,wallH),iso(GW,0,wallH)])}" fill="none" stroke="#CBE3F7" stroke-width="2"/>`;
-  // wall sign
-  const sg = iso(4.2,0,40);
-  const sign = `<polygon points="${pts([iso(3,0,44),iso(7,0,44),iso(7,0,32),iso(3,0,32)])}" fill="#F8C9D7"/>`+
-    `<text x="${sg[0]+10}" y="${sg[1]+12}" font-family="Fredoka,Nunito,sans-serif" font-size="9" font-weight="700" fill="#A8436A" transform="skewY(26.6)" transform-origin="${sg[0]+10} ${sg[1]+12}" text-anchor="middle">KANTOR LOMBA</text>`;
-  // window on left wall
-  const win = `<polygon points="${pts([iso(0,1.4,44),iso(0,3.6,44),iso(0,3.6,24),iso(0,1.4,24)])}" fill="#CBE3F7" stroke="#FFFFFF" stroke-width="2"/>`+
-    `<line x1="${iso(0,2.5,44)[0]}" y1="${iso(0,2.5,44)[1]}" x2="${iso(0,2.5,24)[0]}" y2="${iso(0,2.5,24)[1]}" stroke="#fff" stroke-width="1.5"/>`;
-
-  // trophy shelf (back left)
-  const wins = L.filter(l => l.jenis==="Menang");
-  let shelf = box(0.2,0.2,3,0.8,30,0,"#F6E3C9","#E8C9A4","#F0D6B5");
-  shelf += box(0.2,0.2,3,0.8,1.5,14,"#E8C9A4","#D9B48A","#E3BF97");
-  wins.slice(0,6).forEach((w,i) => {
-    const p = iso(0.6+ (i%3)*0.95, 0.6, i<3 ? 31.5 : 16);
-    const c = i%2 ? "#F0CC5C" : "#F5D66E";
-    shelf += `<rect x="${p[0]-3}" y="${p[1]-9}" width="6" height="5" fill="${c}"/><rect x="${p[0]-5}" y="${p[1]-9}" width="2" height="2" fill="${c}"/><rect x="${p[0]+3}" y="${p[1]-9}" width="2" height="2" fill="${c}"/><rect x="${p[0]-1}" y="${p[1]-4}" width="2" height="2" fill="#D9A93A"/><rect x="${p[0]-3}" y="${p[1]-2}" width="6" height="2" fill="#B98A2A"/>`;
+function officeHTML(){
+  const g = officeLayout();
+  const pc = (v, t) => (v/t*100).toFixed(2)+"%";
+  const X = v => pc(v, OW), Y = v => pc(v, g.H);
+  const parts = [];
+  const btn = (kind, id, label, x, y, w, h) => parts.push(`<button type="button" class="lb-hit" data-hit="${kind}" data-id="${esc(id||"")}" aria-label="${esc(label)}" style="left:${X(x)};top:${Y(y)};width:${X(w)};height:${Y(h)}"></button>`);
+  const bub = (text, tone, x, y) => parts.push(`<span class="lb-bub lb-${tone}" style="left:${X(x)};top:${Y(y)}">${esc(text)}</span>`);
+  const tag = (text, x, y, cls) => parts.push(`<span class="lb-tagp ${cls||""}" style="left:${X(x)};top:${Y(y)}">${esc(text)}</span>`);
+  // wall items
+  const wins = g.L.filter(l => l.jenis==="Menang").length;
+  btn("piala", "", "Rak piala, "+wins+" piala", 80, 10, 44, 38);
+  tag("Rak piala ("+wins+")", 102, 50, "gold");
+  tag("KANTOR LOMBA", 150, 7, "sign");
+  // lomba desks
+  g.desks.forEach((l,i) => {
+    const x = 4 + (i%3)*64, y = g.yA + Math.floor(i/3)*g.cellH;
+    if(l){ const [t,tone] = bubbleFor(l); bub(t, tone, x+32, y-1); tag(nick(l), x+32, y+33); btn("lomba", l.id, l.nama+", "+t, x+6, y, 52, 44); }
+    else { tag("Meja kosong", x+32, y+33, "soft"); btn("add", "", "Meja kosong, tambah lomba baru", x+6, y+8, 52, 36); }
   });
-  const sl = iso(1.7,0.2,38);
-  items.push({k:1, svg:hit("piala","", "Rak piala, "+wins.length+" piala", `<g>${shelf}<polygon class="lb-hl" points="${pts([iso(0.2,0.2,30),iso(3.2,0.2,30),iso(3.2,1,30),iso(0.2,1,30)])}" fill="none"/></g>`+balloon(sl[0], sl[1], "Rak piala ("+wins.length+")", "win"))});
+  // team row
+  const T = tasks();
+  ["penulis","editor","reviewer","bos"].forEach((t,i) => {
+    const x = 4 + i*48, y = g.yB;
+    const n = T.filter(k => k.tahap===t).length;
+    bub(t==="bos" ? (n ? n+" kartu masuk" : "Laporan") : (n ? n+" kartu" : "Santai"), n ? "warn" : "info", x+24, y-1);
+    tag(TAHAP_NAMA[t], x+24, y+33, t==="bos" ? "gold" : "");
+    btn("meja", t, "Meja "+TAHAP_NAMA[t]+", "+n+" kartu", x+4, y, 40, 44);
+  });
+  // lounge
+  g.done.forEach((l,i) => {
+    const s = g.loungeSeats[i]; const [t,tone] = bubbleFor(l);
+    tag(nick(l), s.x+6, s.y+(s.kind==="bean" ? 11 : 12), l.jenis==="Menang" ? "gold" : "");
+    btn("lomba", l.id, l.nama+", "+t, s.x-2, s.y-14, 16, 28);
+  });
+  if(g.done.length) bub("Coffee break", "info", 60, g.yC+4);
+  const cabs = certs().length;
+  btn("lemari", "", "Lemari Sertifikat, "+cabs+" file", 134, g.yC+2, 40, 44);
+  tag("Lemari Sertifikat ("+cabs+")", 154, g.yC+48, "blue");
+  return `<div class="lb-office" style="aspect-ratio:${OW}/${g.H}"><canvas class="lb-canvas" width="${OW}" height="${g.H}" aria-hidden="true"></canvas>${parts.join("")}</div>`;
+}
 
-  // certificate cabinet (back right)
-  let cab = box(GW-2.4,0.2,2,1,34,0,"#FDE8EF","#F4AFC4","#F8C9D7");
-  for(let i=0;i<3;i++){ const a = iso(GW-2.4+0.15,1.2,28-i*10), b = iso(GW-0.55,1.2,28-i*10); cab += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#E987A8" stroke-width="1"/>`; const m = iso(GW-1.4,1.2,24-i*10); cab += `<rect x="${m[0]-3}" y="${m[1]-1}" width="6" height="2" fill="#A8436A"/>`; }
-  const cl = iso(GW-1.4,0.4,42);
-  items.push({k:GW-1, svg:hit("lemari","", "Lemari Sertifikat, "+C.length+" file", `<g>${cab}<polygon class="lb-hl" points="${pts([iso(GW-2.4,0.2,34),iso(GW-0.4,0.2,34),iso(GW-0.4,1.2,34),iso(GW-2.4,1.2,34)])}" fill="none"/></g>`+balloon(cl[0], cl[1], "Lemari Sertifikat ("+C.length+")", "info"))});
+/* drawing */
+let OFF = null;
+function startOffice(){
+  const cv = document.querySelector("#view-lomba .lb-canvas"); if(!cv) return;
+  if(OFF) cancelAnimationFrame(OFF.raf);
+  OFF = {cv, ctx:cv.getContext("2d"), g:officeLayout(), t:0, last:0, raf:0};
+  OFF.ctx.imageSmoothingEnabled = false;
+  const loop = ts => {
+    if(!OFF || OFF.cv!==cv) return;
+    if(!cv.isConnected){ OFF = null; return; }
+    OFF.raf = requestAnimationFrame(loop);
+    const v = $("view-lomba"); if(document.hidden || (v && v.hidden)) return;
+    if(ts - OFF.last < 120) return; OFF.last = ts; if(!RMO) OFF.t++;
+    drawOffice(OFF.ctx, OFF.g, OFF.t);
+  };
+  drawOffice(OFF.ctx, OFF.g, 0);
+  OFF.raf = requestAnimationFrame(loop);
+}
+let RMO = false; try{ RMO = matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){}
+const isNight = () => { const h = new Date().getHours(); return h>=18 || h<6; };
+function drawOffice(c, g, t){
+  const R = (x,y,w,h,col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
+  const night = isNight();
+  c.clearRect(0,0,OW,g.H);
+  // floor planks
+  for(let y=46, r=0; y<g.H; y+=8, r++){
+    R(0,y,OW,8, r%2 ? PAL.plank : PAL.plank2); R(0,y+7,OW,1,PAL.seam);
+    const off = (r*37)%90; for(let x=off; x<OW; x+=90) R(x,y,1,7,PAL.seam);
+  }
+  // wall
+  R(0,0,OW,46,PAL.wall); R(0,0,OW,4,PAL.wallTop); R(0,40,OW,4,PAL.trim); R(0,44,OW,2,PAL.base);
+  for(let x=0; x<OW; x+=12) R(x,4,1,36,"#F0E5F3");
+  // windows
+  const win = (x,y,w,h) => {
+    R(x-2,y-2,w+4,h+4,PAL.white); R(x-2,y+h+2,w+4,2,PAL.trim);
+    for(let i=0;i<h;i++){ const k = i/h; c.fillStyle = night ? `rgb(${Math.round(70+60*k)},${Math.round(60+40*k)},${Math.round(120+40*k)})` : `rgb(${Math.round(203+40*k)},${Math.round(227-20*k)},${Math.round(247-20*k)})`; c.fillRect(x,y+i,w,1); }
+    if(!night){ R(x+4+(t>>4)%8,y+5,8,2,"#FFFFFF"); R(x+6+(t>>4)%8,y+4,4,1,"#FFFFFF"); R(x+w-14,y+9,7,2,"#FFF7FB"); }
+    else { R(x+w-8,y+3,3,3,"#FFF4CF"); }
+    const bld = [[0,12,7],[7,8,6],[13,15,8],[21,10,6],[27,13,9],[36,9,6]];
+    bld.forEach(([bx,bh,bw]) => { if(bx+bw>w) bw = Math.max(0,w-bx); if(bw<=0) return; R(x+bx,y+h-bh,bw,bh, night ? "#4A3A63" : "#DCCDEB");
+      for(let yy=y+h-bh+2; yy<y+h-1; yy+=3) for(let xx=x+bx+1; xx<x+bx+bw-1; xx+=2) if(((xx*7+yy*3)>>1)%3===0) R(xx,yy,1,1, night ? ((xx+yy+(t>>3))%7 ? "#FFE69A" : "#F7B9CC") : "#F4EAF8"); });
+    R(x+(w>>1),y,1,h,PAL.white); R(x,y+(h>>1),w,1,PAL.white);
+    R(x-3,y-3,w+6,1,PAL.pink); // curtain rod
+    R(x-3,y-2,3,h+3,PAL.pink); R(x+w,y-2,3,h+3,PAL.pink);
+  };
+  win(6,8,36,26); win(166,8,28,26);
+  // bookshelf
+  const shelf = (x,y,w,h) => {
+    R(x,y,w,h,PAL.woodDark); R(x+1,y+1,w-2,h-2,PAL.wood);
+    const books = ["#F4AFC4","#9CC7EC","#F5D66E","#C3B2EA","#9ED9BA","#F6BE98","#EE9AB5"];
+    for(let s=0; s<3; s++){ const sy = y+2+s*((h-4)/3|0), sh = ((h-4)/3|0)-1; R(x+1,sy+sh,w-2,1,PAL.woodShade);
+      let bx = x+2; let k = s*3; while(bx < x+w-4){ const bw = 2+((k*5)%2), bh = sh-1-((k*3)%3); R(bx,sy+sh-bh,bw,bh,books[k%books.length]); bx += bw+ ((k%4)===3 ? 2 : 0); k++; } }
+  };
+  shelf(48,12,26,36);
+  // trophy shelf
+  R(80,14,44,34,PAL.woodDark); R(81,15,42,32,"#FFF7DC"); R(81,30,42,2,PAL.woodDark); R(81,45,42,2,PAL.woodDark);
+  const wins = g.L.filter(l => l.jenis==="Menang").length;
+  for(let i=0;i<Math.min(wins,8);i++){
+    const tx = 85 + (i%4)*10, ty = i<4 ? 21 : 36, sh = (t+i*5)%40<2;
+    R(tx,ty,6,4,PAL.gold); R(tx-1,ty,1,2,PAL.gold); R(tx+6,ty,1,2,PAL.gold); R(tx+2,ty+4,2,2,PAL.goldDeep); R(tx+1,ty+6,4,2,PAL.goldDeep);
+    if(sh) R(tx+1,ty+1,1,1,"#FFFFFF");
+  }
+  if(!wins){ R(98,24,8,1,PAL.trim); }
+  // sign plaque and clock
+  R(128,3,44,9,PAL.pink); R(128,12,44,1,PAL.pinkDeep);
+  R(140,18,12,12,PAL.white); R(141,17,10,1,PAL.white); R(141,30,10,1,PAL.white); R(139,19,1,10,PAL.white); R(152,19,1,10,PAL.white);
+  const now = new Date(); const hr = now.getHours()%12, mn = now.getMinutes();
+  R(146,23,1,1,PAL.ink);
+  const hand = (len, ang, col) => { for(let i=1;i<=len;i++) R(146+Math.round(Math.sin(ang)*i), 23-Math.round(Math.cos(ang)*i), 1,1,col); };
+  hand(3, (hr+mn/60)/12*Math.PI*2, PAL.ink); hand(5, mn/60*Math.PI*2, PAL.pinkInk);
+  // plant on wall side
 
   // lomba desks
-  L.forEach((l,i) => {
-    const cx = 0.8 + (i%cols)*3.1, cy = 2.6 + Math.floor(i/cols)*3;
-    const [bt, tone] = bubbleFor(l);
-    let g = box(cx,cy,2,1,12,0,"#FFFFFF","#EFD9E1","#F7E8ED");
-    // laptop / papers
-    const lp = iso(cx+1,cy+0.35,12);
-    g += `<rect x="${lp[0]-5}" y="${lp[1]-8}" width="10" height="7" fill="#B9A6E3"/><rect x="${lp[0]-4}" y="${lp[1]-7}" width="8" height="5" fill="#EFE8FB"/>`;
-    if(l.jenis==="Menang"){ const tp = iso(cx+1.7,cy+0.3,12); g += `<rect x="${tp[0]-2}" y="${tp[1]-6}" width="4" height="4" fill="#F0CC5C"/><rect x="${tp[0]-1}" y="${tp[1]-2}" width="2" height="2" fill="#B98A2A"/>`; }
-    const f = iso(cx+1, cy+1.7, 0);
-    g += chibi(f[0], f[1], i+1, l.status==="Lagi dikerjakan" && isOpen(l), l.jenis==="Menang");
-    const bp = iso(cx+1, cy+1.7, 0);
-    g += balloon(bp[0], bp[1]-36, nick(l)+": "+bt, tone);
-    g = `<polygon class="lb-hl" points="${pts([iso(cx,cy,12),iso(cx+2,cy,12),iso(cx+2,cy+1,12),iso(cx,cy+1,12)])}" fill="none"/>` + g;
-    items.push({k:cx+cy+2, svg:hit("lomba", l.id, l.nama+", "+bt, g)});
+  g.desks.forEach((l,i) => {
+    const x = 4 + (i%3)*64, y = g.yA + Math.floor(i/3)*g.cellH;
+    deskUnit(c, R, x+10, y, l, i, t, night);
   });
-
-  // workflow row: Penulis, Editor, Reviewer, Bos
-  const wy = 2.6 + rows*3 + 0.2;
-  const flow = ["penulis","editor","reviewer","bos"];
-  flow.forEach((t,i) => {
-    const big = t==="bos";
-    const cx = 0.6 + i*2.4, cy = wy;
-    const n = T.filter(x => x.tahap===t).length;
-    let g = box(cx,cy,big?2.2:1.8,1,12,0, big ? "#FFF7DC" : "#EAF4FC", big ? "#F0D9A0" : "#C9DDF0", big ? "#F8E8BD" : "#DCEAF7");
-    // paper stack shows cards waiting
-    for(let k=0;k<Math.min(n,4);k++){ const pp = iso(cx+0.5,cy+0.4,13+k*2); g += `<rect x="${pp[0]-4}" y="${pp[1]-3}" width="8" height="3" fill="${k%2 ? "#FFFFFF" : "#FCEFF3"}" stroke="#E2C6D0" stroke-width=".5"/>`; }
-    const f = iso(cx+(big?1.1:0.9), cy+1.7, 0);
-    g += chibi(f[0], f[1], 20+i*3, n>0, big);
-    const lab = iso(cx+1.2, cy+1.3, 0);
-    g += `<text x="${lab[0]}" y="${lab[1]+12}" text-anchor="middle" font-family="Fredoka,Nunito,sans-serif" font-size="8" font-weight="700" fill="#A8436A">${TAHAP_NAMA[t]}</text>`;
-    const msg = t==="bos" ? (n ? n+" kartu masuk" : "Laporan") : (n ? n+" kartu" : "Kosong");
-    g += balloon(f[0], f[1]-36, msg, n ? "warn" : "info");
-    g = `<polygon class="lb-hl" points="${pts([iso(cx,cy,12),iso(cx+(big?2.2:1.8),cy,12),iso(cx+(big?2.2:1.8),cy+1,12),iso(cx,cy+1,12)])}" fill="none"/>` + g;
-    items.push({k:cx+cy+2, svg:hit("meja", t, "Meja "+TAHAP_NAMA[t]+", "+n+" kartu", g)});
+  // team
+  ["penulis","editor","reviewer","bos"].forEach((k,i) => {
+    const x = 4 + i*48, y = g.yB;
+    if(k==="bos"){ R(x+2,y+16,44,24,"#FDE8EF"); R(x+4,y+18,40,20,"#FBD7E3"); for(let j=0;j<5;j++) R(x+6+j*8,y+27,4,2,"#FDE8EF"); }
+    teamUnit(c, R, x+6, y, k, i, t, night);
   });
-  // a plant for cosiness
-  const pl = iso(GW-0.6, 2.6, 0);
-  items.push({k:GW+1.4, svg:`<rect x="${pl[0]-5}" y="${pl[1]-10}" width="10" height="10" fill="#F4AFC4"/><rect x="${pl[0]-7}" y="${pl[1]-22}" width="6" height="12" fill="#8FCFAE"/><rect x="${pl[0]-1}" y="${pl[1]-26}" width="6" height="16" fill="#7BC29E"/><rect x="${pl[0]+3}" y="${pl[1]-18}" width="5" height="8" fill="#8FCFAE"/>`});
+  // lounge rug
+  R(4,g.yC+10,118,40,"#EAF4FC"); R(6,g.yC+12,114,36,"#DCEBF8"); for(let j=0;j<14;j++) R(10+j*8,g.yC+29,4,1,"#EAF4FC");
+  // sofa
+  const sy = g.sofaY;
+  R(4,sy-6,60,10,PAL.lavDeep); R(5,sy-5,58,8,PAL.lav);
+  // lomba workers that are done sit in the lounge
+  g.done.forEach((l,i) => { const s = g.loungeSeats[i]; if(s.kind==="arm"){ R(s.x-4,s.y-6,20,10,PAL.mintDeep); R(s.x-3,s.y-5,18,8,PAL.mint); } });
+  g.done.forEach((l,i) => { const s = g.loungeSeats[i]; person(c, R, s.x, s.y-12, hashN(l.id), t, {mug: l.jenis!=="Menang", crown: l.jenis==="Menang", idle:i}); });
+  R(4,sy+3,60,8,PAL.lavDeep); R(5,sy+4,58,5,PAL.lav); R(4,sy-2,4,13,PAL.lavDeep); R(60,sy-2,4,13,PAL.lavDeep);
+  g.done.forEach((l,i) => { const s = g.loungeSeats[i]; if(s.kind==="arm"){ R(s.x-5,s.y+3,22,7,PAL.mintDeep); R(s.x-4,s.y+4,20,4,PAL.mint); } if(s.kind==="bean"){ R(s.x-3,s.y+2,18,8,PAL.pinkDeep); R(s.x-2,s.y+3,16,5,PAL.pink); } });
+  // coffee table with mugs and steam
+  R(22,sy+16,34,8,PAL.woodDark); R(23,sy+15,32,6,PAL.woodTop); R(24,sy+24,2,4,PAL.woodShade); R(52,sy+24,2,4,PAL.woodShade);
+  [[28,"#FFFFFF"],[40,"#F8C9D7"]].forEach(([mx,mc],j) => { R(mx,sy+15,4,4,mc); R(mx+4,sy+16,1,2,mc); if(!RMO){ const ph = (t+j*3)%6; R(mx+1+(ph>2?1:0),sy+12-(ph%3),1,2,"rgba(255,255,255,.9)"); } });
+  R(46,sy+16,5,3,PAL.yellow); // cookies plate
+  // coffee machine counter
+  R(114,g.yC+14,16,16,PAL.woodDark); R(115,g.yC+13,14,4,PAL.woodTop); R(117,g.yC+5,10,9,"#E7D3E0"); R(118,g.yC+6,8,3,"#C9B2C4"); R(121,g.yC+10,2,3,PAL.ink);
+  if(!RMO && t%12<6) R(120,g.yC+3-(t%3),1,2,"#FFFFFF");
+  // certificate cabinet
+  const cx = 136, cy = g.yC+4;
+  for(let u=0;u<2;u++){ const ux = cx+u*19; R(ux,cy,18,40,PAL.pinkDeep); R(ux+1,cy+1,16,38,PAL.pink);
+    for(let d=0; d<3; d++){ R(ux+2,cy+3+d*12,14,10,"#FDE8EF"); R(ux+6,cy+7+d*12,6,2,PAL.pinkInk); R(ux+4,cy+4+d*12,4,2,"#FFFFFF"); } }
+  // Pita the jelly mascot on the cabinet
+  const pb = RMO ? 0 : ((t>>1)%4===0 ? 1 : 0);
+  R(cx+8,cy-8+pb,12,8-pb,"#F4AFC4"); R(cx+9,cy-9+pb,10,1,"#F4AFC4"); R(cx+10,cy-6+pb,1,2,PAL.ink); R(cx+16,cy-6+pb,1,2,PAL.ink); R(cx+12,cy-4+pb,3,1,PAL.pinkInk);
+  R(cx+11,cy-11+pb,2,2,PAL.pinkDeep); R(cx+15,cy-11+pb,2,2,PAL.pinkDeep); R(cx+13,cy-10+pb,2,1,PAL.pinkInk);
+  plant(c, R, 182, g.yC+40, t);
 
-  items.sort((a,b) => a.k-b.k);
-  const vbH = iso(GW,GD,0)[1] + 8;
-  return `<svg viewBox="0 0 ${W} ${vbH}" shape-rendering="crispEdges" role="img" aria-label="Kantor Lomba">${floor}${wl}${win}${sign}${items.map(x => x.svg).join("")}</svg>`;
+  // evening light
+  if(night){
+    c.fillStyle = "rgba(58,40,92,.34)"; c.fillRect(0,0,OW,g.H);
+    c.globalCompositeOperation = "lighter";
+    LAMPS.forEach(([lx,ly]) => { const gr = c.createRadialGradient(lx,ly,1,lx,ly,26); gr.addColorStop(0,"rgba(255,214,150,.42)"); gr.addColorStop(1,"rgba(255,214,150,0)"); c.fillStyle = gr; c.fillRect(lx-26,ly-26,52,52); });
+    c.globalCompositeOperation = "source-over";
+  } else {
+    c.globalCompositeOperation = "lighter";
+    LAMPS.forEach(([lx,ly]) => { const gr = c.createRadialGradient(lx,ly,1,lx,ly,14); gr.addColorStop(0,"rgba(255,236,190,.22)"); gr.addColorStop(1,"rgba(255,236,190,0)"); c.fillStyle = gr; c.fillRect(lx-14,ly-14,28,28); });
+    c.globalCompositeOperation = "source-over";
+  }
+  LAMPS.length = 0;
+}
+const LAMPS = [];
+function plant(c, R, x, y, t){
+  const sw = RMO ? 0 : ((t>>3)%2);
+  R(x-4,y-6,8,6,"#F6BE98"); R(x-5,y-7,10,2,"#F2A981");
+  R(x-1+sw,y-16,2,10,PAL.leafDark); R(x-5,y-12,4,3,PAL.leaf); R(x+1+sw,y-15,5,3,PAL.leaf); R(x-4+sw,y-18,4,3,PAL.mintDeep); R(x+1,y-10,4,3,PAL.mintDeep);
+}
+function person(c, R, x, y, seed, t, o){
+  o = o || {};
+  const skin = SKIN[seed % SKIN.length], hair = HAIRC[(seed>>3) % HAIRC.length], shirt = SHIRTC[(seed>>6) % SHIRTC.length];
+  const style = (seed>>9) % 4;
+  const blink = !RMO && ((t + (seed%17)) % 34) === 0;
+  const bob = (!RMO && o.idle!=null && ((t + o.idle*4) % 16) < 8) ? 1 : 0;
+  y += bob;
+  // hair back
+  if(style===1){ R(x,y+2,12,11,hair); } else if(style===2){ R(x+4,y-3,4,3,hair); R(x+1,y+1,10,6,hair); } else R(x+1,y+1,10,6,hair);
+  // body
+  R(x+2,y+10,8,7,shirt); R(x+2,y+15,8,2,"rgba(0,0,0,.08)"); R(x+5,y+10,2,1,"rgba(0,0,0,.06)");
+  R(x+1,y+11,1,4,shirt); R(x+10,y+11,1,4,shirt);
+  // head
+  R(x+2,y+2,8,8,skin); R(x+1,y+4,1,3,skin); R(x+10,y+4,1,3,skin);
+  R(x+2,y+1,8,3,hair); R(x+1,y+2,1,4,hair); R(x+10,y+2,1,4,hair);
+  if(style===3){ R(x+2,y+4,3,1,hair); } else R(x+6,y+4,3,1,hair);
+  if(blink){ R(x+4,y+7,1,1,PAL.ink); R(x+7,y+7,1,1,PAL.ink); }
+  else { R(x+4,y+6,1,2,PAL.ink); R(x+7,y+6,1,2,PAL.ink); }
+  R(x+3,y+8,1,1,"#F4AFC4"); R(x+8,y+8,1,1,"#F4AFC4");
+  if(o.glasses){ R(x+3,y+6,3,1,PAL.ink); R(x+6,y+6,3,1,PAL.ink); }
+  if(o.bow){ R(x+2,y-1,2,2,PAL.pinkDeep); R(x+5,y-1,2,2,PAL.pinkDeep); R(x+4,y,1,1,PAL.pinkInk); }
+  if(o.crown){ R(x+3,y-2,6,2,PAL.gold); R(x+3,y-3,1,1,PAL.gold); R(x+5,y-3,2,1,PAL.gold); R(x+8,y-3,1,1,PAL.gold); }
+  if(o.mug){ R(x+8,y+12,3,3,"#FFFFFF"); R(x+11,y+13,1,1,"#FFFFFF"); R(x+8,y+12,3,1,"#B98A6A"); }
+}
+function chair(R, x, y, col, dark){ R(x,y,14,12,dark); R(x+1,y+1,12,10,col); R(x+3,y+12,8,2,dark); }
+function laptop(c, R, x, y, t, on){
+  R(x,y,14,7,"#FFFFFF"); R(x,y,14,1,"#EADCF0"); R(x,y+6,14,1,"#E2D3EA"); R(x-1,y+7,16,2,"#EFE6F4");
+  R(x+5,y+2,2,2,PAL.pinkDeep); R(x+7,y+2,2,2,PAL.pinkDeep); R(x+6,y+3,2,1,PAL.pinkInk);
+  if(on){ c.fillStyle = "rgba(185,166,227,.16)"; c.fillRect(x+1,y-4,12,4); }
+}
+function lamp(R, x, y){ R(x,y,5,2,PAL.woodShade); R(x+2,y-7,1,7,PAL.woodShade); R(x,y-10,6,3,PAL.yellow); R(x+1,y-11,4,1,PAL.yellow); LAMPS.push([x+3,y-7]); }
+function desk(R, x, y, w, top, front, edge){ R(x,y,w,10,top); R(x,y,w,1,"#FFFFFF"); R(x,y+10,w,8,front); R(x,y+17,w,1,edge); R(x+2,y+18,2,3,edge); R(x+w-4,y+18,2,3,edge); R(x+2,y+21,w-4,1,"rgba(75,55,66,.06)"); }
+function deskUnit(c, R, x, y, l, i, t, night){
+  // x is the desk area left; desk width 44
+  chair(R, x+15, y+2, l ? PAL.chair : "#EFD9E1", l ? PAL.chairDark : "#E2C6D0");
+  const typing = l && (l.status==="Lagi dikerjakan" || l.status==="Persiapan");
+  if(l) person(c, R, x+16, y-1, hashN(l.id), t, {});
+  desk(R, x, y+18, 44, PAL.woodTop, PAL.wood, PAL.woodShade);
+  laptop(c, R, x+15, y+12, t, !!l);
+  if(l && typing && !RMO){ const p = t%2; R(x+17+p,y+19,2,1,SKIN[hashN(l.id)%SKIN.length]); R(x+25-p,y+19,2,1,SKIN[hashN(l.id)%SKIN.length]); }
+  else if(l){ R(x+17,y+19,2,1,SKIN[hashN(l.id)%SKIN.length]); R(x+25,y+19,2,1,SKIN[hashN(l.id)%SKIN.length]); }
+  lamp(R, x+3, y+20);
+  // papers and a mug
+  R(x+33,y+20,7,5,"#FFFFFF"); R(x+34,y+19,7,5,"#FDF3F6"); R(x+35,y+21,4,1,PAL.trim);
+  if(l && l.deadline && isOpen(l)){ const d = daysTo(l.deadline); if(d!==null && d>=0 && d<=7 && (RMO || t%8<5)) { R(x+40,y+12,3,6,"#FFE3EA"); R(x+41,y+13,1,3,PAL.pinkInk); R(x+41,y+17,1,1,PAL.pinkInk); } }
+  if(!l){ R(x+20,y+20,4,3,"#FFFFFF"); }
+}
+function teamUnit(c, R, x, y, k, i, t, night){
+  const bos = k==="bos";
+  chair(R, x+11, y+2, bos ? PAL.lavDeep : PAL.blue, bos ? "#9C86CC" : PAL.blueDeep);
+  const o = {idle: i};
+  if(k==="editor") o.glasses = true;
+  if(bos){ o.bow = true; o.mug = true; }
+  person(c, R, x+12, y-1, [1103,2290,3517,4651][i], t, o);
+  desk(R, x, y+18, 36, bos ? "#F3D9B8" : PAL.woodTop, bos ? PAL.woodDark : PAL.wood, PAL.woodShade);
+  const n = tasks().filter(q => q.tahap===k).length;
+  for(let j=0;j<Math.min(n,5);j++) R(x+2,y+20-j*2,8,2, j%2 ? "#FFFFFF" : "#FCEFF3");
+  if(k==="penulis"){ R(x+14,y+20,9,6,"#FFFFFF"); R(x+15,y+22,6,1,PAL.trim); R(x+22,y+19,1,6,PAL.pinkDeep); }
+  else laptop(c, R, x+11, y+12, t, n>0);
+  if(k==="reviewer"){ R(x+27,y+21,1,4,PAL.pinkInk); }
+  lamp(R, x+30, y+20);
 }
 
 /* ---------- views ---------- */
@@ -263,12 +404,14 @@ function render(){
   const sig = JSON.stringify([mode, D.mode, col("lomba"), col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId]), today()]);
   const dot = $("lombaDot"); if(dot) dot.hidden = !col("lomba").some(nearDl);
   if(sig===lastSig) return; lastSig = sig;
-  const body = mode==="tabel" ? tableHTML() : mode==="tugas" ? tasksHTML() : `<div class="lb-office">${officeSVG()}</div><p class="small muted">Klik karyawan untuk lihat detail lomba. Klik meja Penulis, Editor, Reviewer, atau Bos untuk lihat kartu tugasnya. Klik lemari untuk lihat semua sertifikat.</p>`;
+  if(OFF){ cancelAnimationFrame(OFF.raf); OFF = null; }
+  const body = mode==="tabel" ? tableHTML() : mode==="tugas" ? tasksHTML() : `${officeHTML()}<p class="small muted">Klik karyawan untuk lihat detail lomba. Klik meja Penulis, Editor, Reviewer, atau Bos untuk lihat kartu tugasnya. Klik lemari untuk lihat semua sertifikat.</p>`;
   v.innerHTML = `<div class="section-head"><div><div class="label">Lomba 2026-2027</div><h2>Kantor Lomba Azel</h2></div><button class="btn small" type="button" data-act="add">Tambah lomba</button></div>
     ${statsHTML()}
     <div class="segs" role="group" aria-label="Tampilan">${[["gedung","Gedung"],["tabel","Tabel"],["tugas","Tugas"]].map(([k,n]) => `<button type="button" data-mode="${k}" aria-pressed="${mode===k}">${n}</button>`).join("")}</div>
     ${body}
     <div class="btn-row"><button class="btn ghost" type="button" data-act="bos">Laporan Bos</button><button class="btn ghost" type="button" data-act="inbox">Kotak Masuk Bos</button><button class="btn ghost" type="button" data-act="lemari">Lemari Sertifikat</button></div>`;
+  if(mode==="gedung") startOffice();
 }
 
 /* ---------- lomba form ---------- */
@@ -606,7 +749,7 @@ document.addEventListener("click", e => {
   const h = e.target.closest("[data-hit]");
   if(h && inView){
     const k = h.dataset.hit;
-    if(k==="lomba") openLomba(h.dataset.id); else if(k==="lemari") openLemari(); else if(k==="meja") openDesk(h.dataset.id);
+    if(k==="lomba") openLomba(h.dataset.id); else if(k==="add") openLomba(null); else if(k==="lemari") openLemari(); else if(k==="meja") openDesk(h.dataset.id);
     else if(k==="piala"){ const w = lombas().filter(l => l.jenis==="Menang"); openP("Rak Piala", w.length ? `<div class="lb-list">${w.map(l => `<button class="lb-item" type="button" data-openl="${esc(l.id)}"><div><div class="t">${esc(l.nama)}</div><div class="small muted">${esc(l.hasil||"")}</div></div><span class="tag" style="--cb:var(--yellow-soft);--cf:var(--yellow-ink)">${esc(l.tingkat||"")}</span></button>`).join("")}</div>` : `<div class="empty">Belum ada piala. Semangat!</div>`); }
     return;
   }
@@ -635,7 +778,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if(e.key!=="Enter" && e.key!==" ") return;
-  const h = e.target.closest && e.target.closest("#view-lomba [data-hit], #view-lomba tr[data-open]");
+  const h = e.target.closest && e.target.closest("#view-lomba tr[data-open]");
   if(h){ e.preventDefault(); h.dispatchEvent(new MouseEvent("click", {bubbles:true})); }
 });
 document.addEventListener("change", e => { if(e.target && e.target.id==="ctFile") onFile(e.target); });
