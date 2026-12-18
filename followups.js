@@ -181,14 +181,14 @@ function chime(kind){
     o.start(s); o2.start(s); o.stop(s + 1); o2.stop(s + 1);
   });
 }
-let popQ = [], popOn = false, popPita = null;
+let popQ = [], popOn = false, popPita = null, popCur = null;
 function pop(item){ popQ.push(item); if(!popOn) nextPop(); }
 function nextPop(){
   const it = popQ.shift(); const box = $("mailPop");
   if(!it){ popOn = false; box.classList.remove("show"); setTimeout(() => { if(!popOn){ box.hidden = true; if(popPita){ popPita.destroy && popPita.destroy(); popPita = null; } } }, 380); return; }
-  popOn = true; box.hidden = false;
+  popOn = true; box.hidden = false; popCur = it;
   box.innerHTML = `<div class="mp-pita" id="mpPita"></div><div class="mp-b"><b>${esc(it.title)}</b><span>${esc(it.text)}</span>
-    <div class="mp-acts"><button class="btn small" type="button" data-mp="open" data-id="${esc(it.id||"")}">${it.id ? "Open" : "Show me"}</button><button class="btn ghost small" type="button" data-mp="later">Later</button></div></div>`;
+    <div class="mp-acts"><button class="btn small" type="button" data-mp="open" data-id="${esc(it.id||"")}">${it.id ? "Open" : it.go ? "Let's go" : "Show me"}</button><button class="btn ghost small" type="button" data-mp="later">Later</button></div></div>`;
   if(window.Pita){ if(popPita && popPita.destroy) popPita.destroy(); popPita = window.Pita.create($("mpPita"), {mood: it.mood || "surprised"}); setTimeout(() => { if(popPita){ popPita.mood("happy"); popPita.poke && popPita.poke(); } }, 700); }
   requestAnimationFrame(() => box.classList.add("show"));
   chime(it.soft ? "soft" : "pop");
@@ -363,6 +363,7 @@ document.addEventListener("click", async e => {
   if(s){ s.parentElement.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === s)); s.dataset.picked = "1"; return; }
   const mp = e.target.closest("[data-mp]");
   if(mp){ clearTimeout(nextPop.t); const box = $("mailPop"); box.classList.remove("show"); setTimeout(nextPop, 300);
+    if(mp.dataset.mp === "open" && popCur && popCur.go){ const go = popCur.go; setTimeout(go, 50); return; }
     if(mp.dataset.mp === "open"){ P.show("followups"); if(mp.dataset.id) setTimeout(() => openThread(mp.dataset.id), 250); } return; }
   const el = e.target.closest("[data-mf]"); if(!el) return;
   const a = el.dataset.mf, id = el.dataset.id, t = id && threads.find(x => x.id === id);
@@ -401,5 +402,6 @@ const obs = new MutationObserver(() => mountHero());
 const v0 = $("view-followups"); if(v0) obs.observe(v0, {childList:true});
 schedule();
 setTimeout(() => { if(tokenOk()) check(false); else render(); }, 1200);
+window.__pitaPop = pop; window.__pitaChime = chime;
 window.__followupsTools = {stateOf: t => stateOf(t), guestOf, kindOf, who, THANKS, CLOSING, setThreads: (x, m) => { threads = x; me = m; }, query};
 })();

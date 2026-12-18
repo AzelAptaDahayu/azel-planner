@@ -1,6 +1,6 @@
 // Offline support: keeps the app itself on the device so it opens without internet.
 // Your planner data is kept offline separately by Firebase.
-const VERSION = "azel-planner-v23";
+const VERSION = "azel-planner-v24";
 const SHELL = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const SHELL = [
   "./pitachess.js",
   "./present.js",
   "./followups.js",
+  "./daily.js",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png"

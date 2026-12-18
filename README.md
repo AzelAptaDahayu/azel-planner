@@ -34,6 +34,7 @@ Open your private planner link once on each device. Or, on a device that already
 | `pitachess.js` | Chess against Pita |
 | `present.js` | Present: memorise a talk by typing the gaps, then saying each sentence (speech check) |
 | `followups.js` | Emails: Pita watches your starred Gmail (read-only) and pops up when a guest needs you |
+| `daily.js` | Today's English mission: 5 academic words a day, review, speaking with Pita using the words, one lesson; Chess locks until done |
 | `chesslib.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause) |
 | `qrcode.js` | QR code for connecting another device ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT) |
 | `firestore.rules` | Firebase security rules (paste into Firestore → Rules) |

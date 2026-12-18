@@ -573,6 +573,31 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
 .ltbl th,.ltbl td{border:1px solid var(--line);padding:4px 10px;text-align:center}
 .ltbl th{background:var(--soft)}
 .ltbl.wide td,.ltbl.wide th{text-align:left}
+/* Daily English mission */
+.dm-card{gap:10px;border:2px solid #F4AFC4}
+.dm-card.dm-done{border-color:#8FCFAE;background:#F2FBF5}
+.dm-head{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.dm-pita{width:84px;flex:0 0 84px}
+.dm-list{display:flex;flex-direction:column;gap:6px}
+.dm-task{display:flex;gap:10px;align-items:center;text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:9px 12px;font:inherit;color:inherit;cursor:pointer}
+.dm-task > span:last-child{display:flex;flex-direction:column;gap:1px}
+.dm-task.ok{background:#E3F4EA;border-color:#8FCFAE}
+.dm-task.ok b{text-decoration:line-through;text-decoration-color:#2E8A57}
+.dm-ic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#FFE3EA;flex:0 0 30px;font-weight:800}
+.dm-task.ok .dm-ic{background:#2E8A57;color:#fff}
+.dm-vocab{gap:8px;border:2px solid #F4AFC4}
+.dm-word{gap:10px}
+.dm-big{font-size:2rem;font-weight:800;letter-spacing:.01em}
+.dm-big2{font-size:1.3rem;font-weight:700;margin:6px 0}
+.dm-gap{color:#C2334F;letter-spacing:.06em}
+.dm-q{font-size:1.15rem;font-weight:700;line-height:1.5}
+.dm-must{background:#FFE3EA;border-color:#F4AFC4;font-weight:800}
+.dm-ans{font-size:1.02rem;line-height:1.5}
+.dm-all{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;margin-bottom:10px}
+.dm-row{border:1px solid var(--line);border-radius:12px;padding:6px 10px}
+.dm-row.ok{background:#F2FBF5;border-color:#8FCFAE}
+#tab-chess.dm-locked{opacity:.55}
+#tab-chess.dm-locked::after{content:"🔒";position:absolute;top:1px;right:calc(50% - 24px);font-size:.62rem}
 /* Follow-ups: guest emails */
 .mf-card{padding:0;overflow:hidden}
 .mf-today{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;background:none;border:0;text-align:left;color:inherit;font:inherit}
@@ -663,6 +688,7 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
 
   <!-- TODAY -->
   <section id="view-today" class="section" style="gap:20px">
+    <div class="card dm-card" id="dailyCard"></div>
     <div class="now" id="nowCard">
       <div class="label">Now</div>
       <div class="title" id="nowTitle">Loading…</div>
@@ -956,7 +982,7 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
 <nav class="tabs" role="tablist" aria-label="Sections">
   <span class="tabpill" id="tabPill" aria-hidden="true"></span>
   <button role="tab" id="tab-today" aria-selected="true" data-v="today" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>Today</button>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>Today<span class="dot" id="dailyDot" hidden></span></button>
   <button role="tab" id="tab-todo" aria-selected="false" data-v="todo" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="3"/><path d="m8 10 2 2 4-4M8 16h8"/></svg>To-do<span class="dot" id="todoDot" hidden></span></button>
   <button role="tab" id="tab-followups" aria-selected="false" data-v="followups" type="button">
@@ -1017,6 +1043,7 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
 <div class="review" id="ieltsRun" hidden><div class="review-in" id="ieltsRunIn"></div></div>
 <div class="review" id="learnRun" hidden><div class="review-in" id="learnRunIn"></div></div>
 <div class="review" id="presRun" hidden><div class="review-in" id="presRunIn"></div></div>
+<div class="review" id="dailyRun" hidden><div class="review-in" id="dailyRunIn"></div></div>
 
 <div class="sheet-back" id="sheetBack" hidden>
   <form class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>
@@ -1169,7 +1196,7 @@ const HARD = new Set(["class","asdos","work","event"]);
 const tc = t => "var(--t-"+(t||"rest")+")";
 
 /* ================= data layer ================= */
-const COLS = ["todos","events","adjust","courses","sets","links","anchors","focuslog","ielts","prefs","vocab","learn","scripts","mailmarks"];
+const COLS = ["todos","events","adjust","courses","sets","links","anchors","focuslog","ielts","prefs","vocab","learn","scripts","mailmarks","daily"];
 const D = {mode:"loading", db:null, assets:null, cols:{}, loaded:{}};
 COLS.forEach(c => { D.cols[c] = []; D.loaded[c] = false; });
 function wq(fn){
@@ -2338,7 +2365,7 @@ function renderAll(){
   setTimeout(() => {
     renderQueued = false;
     safe(fillSelects); safe(renderNow); safe(renderChips); safe(renderTimeline); safe(renderChanges); safe(renderDayNotes); safe(renderClassCheck); safe(renderDue);
-    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
+    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
   }, 0);
 }
 $("courseGuide").innerHTML = ["econ","macro","micro","mon","pub","urban"].map(k => `<div><b>${BUILTIN[k].name}</b><span>${esc(BUILTIN[k].how)}</span></div>`).join("") + `<div><b>Pancasila and PKn</b><span>${esc(GENERIC_HOW)}</span></div>`;
@@ -2369,6 +2396,7 @@ if("serviceWorker" in navigator && location.protocol==="https:") window.addEvent
 <script src="pitachess.js"></script>
 <script src="present.js"></script>
 <script src="followups.js"></script>
+<script src="daily.js"></script>
 
 <script>
 (function(){

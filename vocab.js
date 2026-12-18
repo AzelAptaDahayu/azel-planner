@@ -424,5 +424,5 @@ document.addEventListener("click", e => {
 });
 window.__vocabRender = render;
 try{ if(D.cols && D.cols.prefs) render(); }catch(e){ console.warn(e); }
-window.__vocabTools = {verbForms, makeQ, repeated};
+window.__vocabTools = {verbForms, makeQ, repeated, startReview};
 })();
