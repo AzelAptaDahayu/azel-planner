@@ -169,7 +169,7 @@ function drawOrder(){
 function answer(val){
   if(!R || !R.cur || R.cur._done) return;
   const it = R.cur; it._done = true;
-  const ok = check(it, val);
+  const ok = check(it, val); it._yours = val;
   const firstTry = !R.seen.has(it);
   R.seen.add(it);
   R.queue.shift();
@@ -182,7 +182,7 @@ function answer(val){
   if(say) say.textContent = ok ? pick(["Correct.", "Yes. Good.", "Right!", "Well done."]) : pick(["Wrong. Read why.", "No. Look at the rule.", "Not correct. Learn it now.", "Wrong. It will come back later."]);
   const right = it.type==="mc" ? (it.safe ? esc(String(it.a)) : String(it.a)) : it.num ? fmt([].concat(it.a)[0]) : esc(String([].concat(it.a)[0]));
   $("lrFb").innerHTML = `<div class="lfb ${ok ? "ok" : "no"}"><b>${ok ? "Correct!" : "Wrong."}</b>${ok ? "" : ` Correct answer: <b>${right}</b>`}${it.why ? `<div class="lwhy">${it.safe ? esc(it.why) : it.why}</div>` : ""}</div>
-    ${!ok && IE().ai ? `<button class="linkbtn small" type="button" data-lx="explain">Explain more (AI)</button><div id="lrEx"></div>` : ""}
+    ${!ok && IE().ai ? `<button class="linkbtn small" type="button" data-lx="explain">${R.c.id !== "math" ? "Why is my answer wrong? (AI)" : "Explain more (AI)"}</button><div id="lrEx"></div>` : ""}
     <div class="btn-row"><button class="btn" type="button" data-lx="next">Continue</button></div>`;
   $("lrBar").style.width = Math.round(R.answered/R.total*100)+"%";
   const nb = document.querySelector('[data-lx="next"]'); if(nb) setTimeout(() => nb.focus(), 50);
@@ -193,10 +193,27 @@ async function explain(){
   const it = R && R.cur; const out = $("lrEx"); if(!it || !out) return;
   out.innerHTML = `<p class="small muted">Pita is thinking…</p>`;
   const strip = h => String(h).replace(/<sup>/g,"^").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+  const lang = R.c.id !== "math";
+  const yours = it.type === "order" ? (it._picked || []).map(t => t.w).join(" ") : String(it._yours == null ? "" : it._yours);
   try{
-    const r = await IE().ai(`You are a strict but kind ${R.c.tutor || "teacher"} for Azel, an Indonesian economics student. Explain clearly and simply, step by step. Return only JSON.`,
-      [{text:`Question: ${strip(it.q)}\n${it.opts ? "Options: "+it.opts.map(strip).join(" | ")+"\n" : ""}Correct answer: ${strip(it.type==="mc" ? it.a : [].concat(it.a)[0])}\nShort reason: ${strip(it.why||"")}\nExplain why this is the answer and how to avoid this mistake. JSON {"steps": ["short steps in simple English"], "intuisi": "intuisi singkat dalam Bahasa Indonesia"}`}], {temp:0.3});
-    out.innerHTML = `<div class="card soft small">${(r.steps||[]).map(s => `<p>${esc(String(s))}</p>`).join("")}${r.intuisi ? `<p class="vid">${esc(String(r.intuisi))}</p>` : ""}</div>`;
+    const r = await IE().ai(`You are a strict but kind ${R.c.tutor || "teacher"} for Azel, an Indonesian economics student. Explain clearly and simply. Simple English, Bahasa Indonesia where asked. Return only JSON.`,
+      [{text:`Question: ${strip(it.q)}\n${it.opts ? "Options: "+it.opts.map(strip).join(" | ")+"\n" : ""}Azel answered: ${strip(yours) || "(nothing)"}\nCorrect answer: ${strip(it.type==="mc" ? it.a : [].concat(it.a)[0])}\nShort reason: ${strip(it.why||"")}
+JSON {"why_yours": "why Azel's answer is wrong here, 1-2 sentences (say when her form WOULD be right, if it ever is)",
+ "why_yours_id": "the same in Bahasa Indonesia",
+ ${lang ? `"name": "name of the grammar point of the correct answer, e.g. 'Past simple'", "name_id": "nama dalam Bahasa Indonesia", "pattern": "the pattern, e.g. 'subject + V2 (+ finished time)'", "her_name": "name of the grammar of Azel's answer, e.g. 'Present perfect', or ''", "her_pattern": "its pattern, or ''",
+ "examples": [3 short examples of the correct form {"en": "...", "id": "terjemahan"}], "her_examples": [2 short examples where Azel's form IS correct {"en", "id"}, or [] if it is never correct],
+ "signals": "signal words that tell you which one to use, e.g. 'in 2024, yesterday, last year → past simple; since, for, already, yet → present perfect'",` : `"steps": ["short steps in simple English to reach the correct answer"],`}
+ "intuisi": "intuisi singkat dalam Bahasa Indonesia"}`}], {temp:0.3});
+    const ex = list => (list || []).filter(x => x && x.en).map(x => `<li>${esc(String(x.en))}${x.id ? `<div class="vid">🇮🇩 ${esc(String(x.id))}</div>` : ""}</li>`).join("");
+    let h = "";
+    if(r.why_yours) h += `<p><b>Why “${esc(strip(yours))}” is wrong:</b> ${esc(String(r.why_yours))}</p>${r.why_yours_id ? `<p class="vid">🇮🇩 ${esc(String(r.why_yours_id))}</p>` : ""}`;
+    if(lang){
+      if(r.name) h += `<div class="lx-gp ok"><b>✓ ${esc(String(r.name))}</b>${r.name_id ? ` <span class="small muted">(${esc(String(r.name_id))})</span>` : ""}${r.pattern ? `<div class="small"><b>Pattern:</b> ${esc(String(r.pattern))}</div>` : ""}${ex(r.examples) ? `<ul class="lx-ex">${ex(r.examples)}</ul>` : ""}</div>`;
+      if(r.her_name) h += `<div class="lx-gp"><b>Your answer: ${esc(String(r.her_name))}</b>${r.her_pattern ? `<div class="small"><b>Pattern:</b> ${esc(String(r.her_pattern))}</div>` : ""}${ex(r.her_examples) ? `<div class="small muted">Use it like this:</div><ul class="lx-ex">${ex(r.her_examples)}</ul>` : ""}</div>`;
+      if(r.signals) h += `<p class="small"><b>💡 Signal words:</b> ${esc(String(r.signals))}</p>`;
+    } else h += (r.steps||[]).map(s => `<p>${esc(String(s))}</p>`).join("");
+    if(r.intuisi) h += `<p class="vid">${esc(String(r.intuisi))}</p>`;
+    out.innerHTML = `<div class="card soft small lx-explain">${h}</div>`;
   }catch(e){ out.innerHTML = `<p class="small neg">${esc(IE().errMsg ? IE().errMsg(e) : "The AI couldn't answer.")}</p>`; }
 }
 function finish(){
