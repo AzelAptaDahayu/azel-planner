@@ -21,10 +21,10 @@ let R = null, rp = null;
 function overlay(html){ const o = $("pracRun"); o.classList.remove("closing"); o.hidden = false; $("pracRunIn").innerHTML = html; o.scrollTop = 0; }
 function close(done){
   stopRec(); try{ speechSynthesis.cancel(); }catch(e){}
-  const cb = R && R.onDone, finished = R && R.finished;
+  const cb = R && R.onDone, finished = R && R.finished, info = {skippedAll: !!(R && R.skippedAll)};
   R = null; rp = null;
   const o = $("pracRun"); if(!o.hidden){ o.classList.add("closing"); setTimeout(() => { o.classList.remove("closing"); o.hidden = true; $("pracRunIn").innerHTML = ""; }, 220); }
-  if(cb) cb(!!finished);
+  if(cb) cb(!!finished, info);
 }
 function shell(title, sub){
   overlay(`<div class="lrun-top"><button class="lx" type="button" data-pk="close" aria-label="Close">✕</button><div class="lprog"><i id="pkBar"></i></div><span class="small muted" id="pkCnt"></span></div>
@@ -42,7 +42,7 @@ function hear(t, after){
 }
 
 /* ---------- entry ---------- */
-// opts: {mode, title, sub, items:[{text, label?, q?, options?, answer?, explain?, speaker?, gender?}], onDone(finished)}
+// opts: {mode, title, sub, items:[{text, label?, q?, options?, answer?, explain?, speaker?, gender?}], skipAll?: label of a button that leaves the whole practice, onDone(finished, {skippedAll})}
 function start(opts){
   stopRec();
   R = Object.assign({pos:0, tries:0}, opts);
@@ -103,7 +103,7 @@ function nextSpeak(){
   $("pkQ").innerHTML = `<div class="lq"><div class="label">${shadow ? "Say it after Pita" + (st.label ? ` · ${esc(st.label)}` : "") : mem ? "Say it from memory" : "Read it out loud"}</div>
     <div class="prsent big" id="pkSent">${ws.map((w, i) => mem && i > 0 ? `<span class="pw gap" data-w="${i}">${"_".repeat(Math.min(8, Math.max(2, w.length)))}</span>` : `<span class="pw" data-w="${i}">${esc(w)}</span>`).join(" ")}</div>
     <div class="small muted" id="pkHeard">${SR ? "" : "Speech recognition isn't available in this browser. Try Chrome or Safari."}</div>
-    <div class="btn-row"><button class="btn ghost small" type="button" data-pk="hear">🔊 Hear it</button>${mem ? `<button class="btn ghost small" type="button" data-pk="peek">Show text</button>` : ""}<button class="btn ghost small" type="button" data-pk="skip">${SR ? "Skip" : "Next"}</button></div></div>`;
+    <div class="btn-row"><button class="btn ghost small" type="button" data-pk="hear">🔊 Hear it</button>${mem ? `<button class="btn ghost small" type="button" data-pk="peek">Show text</button>` : ""}<button class="btn ghost small" type="button" data-pk="skip">${SR ? "Skip" : "Next"}</button>${R.skipAll ? `<button class="btn ghost small" type="button" data-pk="skipall">⏭ ${esc(R.skipAll)}</button>` : ""}</div></div>`;
   const listen = () => {
     if(!startRec((fin, inter) => {
       const heard = (fin + " " + inter).trim(); const h = $("pkHeard"); if(h) h.textContent = heard ? "“" + heard.slice(-160) + "”" : "Listening…";
@@ -238,6 +238,7 @@ document.addEventListener("click", e => {
     case "close": close(); break;
     case "hear": { const st = R.st; hear(st ? st.text : "", () => { if(R && R.st === st && R.listen && (R.mode === "speak" || R.mode === "shadow")) R.listen(); }); break; }
     case "peek": R.peek = true; document.querySelectorAll("#pkSent .pw.gap").forEach(x => { x.classList.remove("gap"); x.textContent = wordsOf(R.st.text)[+x.dataset.w]; }); say("Read it, then say it.", "asking", "listen"); break;
+    case "skipall": R.finished = true; R.skippedAll = true; close(); break;   // leave the whole practice (opts.skipAll = button label)
     case "skip": stopRec(); R.peek = false; R.skipped = (R.skipped || 0) + 1; R.pos++; nextSpeak(); break;   // skip really skips: nothing comes back
     case "hide": startTyping(); break;
     case "thint": R.hint[R.wi] = (R.hint[R.wi] || 0) + 1; drawType(); $("pkIn").focus(); break;

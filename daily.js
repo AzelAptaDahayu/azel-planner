@@ -346,7 +346,7 @@ JSON {"correct": true|false (is the target word used correctly?),
   R.band9 = band9;
   if(band9 && window.__practice){
     // strict: the band 9 answer must be said out loud before the answer counts
-    fb.innerHTML = html + `<div class="btn-row"><button class="btn" type="button" data-dm="say9">🎤 Now say the band 9 answer (required)</button><button class="btn ghost small" type="button" data-dm="hear" data-t="${esc(band9)}">🔊 Hear it</button></div>`;
+    fb.innerHTML = html + `<div class="btn-row"><button class="btn" type="button" data-dm="say9">🎤 Now say the band 9 answer</button><button class="btn ghost small" type="button" data-dm="hear" data-t="${esc(band9)}">🔊 Hear it</button></div>`;
     say(ok ? "Good! Now make the band 9 version yours: say it out loud." : "Now say the band 9 version out loud. That's how it sticks.", ok ? "happy" : "asking");
     return;
   }
@@ -361,10 +361,12 @@ function countAnswer(html, ok){
 function sayBand9(){
   const keep = $("dmFb").innerHTML.replace(/<div class="btn-row">[\s\S]*$/, "");
   window.__practice.start({mode:"speak", title:"Say the band 9 answer", sub:`Uses “${R.e.word}”`, items:[{text:R.band9}], doneText:`You said a band 9 answer with “${R.e.word}”, twice.`,
-    onDone: finished => {
+    skipAll: R.i + 1 < R.qs.length ? "Next question" : "Finish",
+    onDone: (finished, info) => {
       if(!R || R.mode !== "speak") return;
+      if(info && info.skippedAll){ R.doneN++; saveLog(today(), {speak: (logOf(today()).speak || 0) + 1}); R.i++; speakQ(); toast("Voice practice skipped. Your answer still counts."); return; }
       if(finished){ countAnswer(keep + `<p class="lfb ok">✓ Band 9 answer practised</p>`, true); }
-      else { $("dmFb").innerHTML = keep + `<div class="btn-row"><button class="btn" type="button" data-dm="say9">🎤 Say the band 9 answer (required)</button></div>`; say("We stopped halfway. Say the band 9 answer to finish this question.", "strict"); }
+      else { $("dmFb").innerHTML = keep + `<div class="btn-row"><button class="btn" type="button" data-dm="say9">🎤 Say the band 9 answer</button></div>`; say("We stopped halfway. Say the band 9 answer to finish this question.", "strict"); }
     }});
 }
 function finishSpeak(){
