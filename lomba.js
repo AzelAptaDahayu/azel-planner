@@ -118,6 +118,12 @@ css.textContent = `
 .lb-zone{position:absolute;font-size:clamp(8px,2vw,10.5px);font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--pink-ink);pointer-events:none}
 .lb-legend{display:flex;flex-wrap:wrap;gap:6px}
 .lb-lift{display:flex;flex-wrap:wrap;gap:6px}
+.lb-gc{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--blue-soft);border-radius:14px;padding:8px 10px}
+.lb-chat{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.lb-msg{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:baseline;background:var(--soft);border-radius:14px;padding:8px 10px;font-size:.9rem}
+.lb-msg .who{font-weight:800;font-size:.75rem;color:var(--pink-ink)}
+.lb-msg .when{font-size:.72rem;color:var(--muted);white-space:nowrap}
+.lb-msg.me{background:var(--pink-soft)} .lb-msg.cal{background:var(--blue-soft)} .lb-msg.cal .who{color:var(--blue-ink)} .lb-msg.todo{background:var(--yellow-soft)} .lb-msg.todo .who{color:var(--yellow-ink)}
 .lb-lift::-webkit-scrollbar{display:none}
 .lb-lift button{flex:0 0 auto;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px 6px 6px;font-weight:800;font-size:.84rem;color:var(--ink)}
 .lb-lift button b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);font-size:.75rem;color:var(--pink-ink)}
@@ -198,7 +204,7 @@ function courseBubble(cid){
   if(due.length) return [due.length+" tugas", "info"];
   return ["Siap belajar", "good"];
 }
-function workers(k){
+function baseWorkers(k){
   if(k==="lomba") return lombas().map(l => { const [t,tone] = bubbleFor(l); return {id:l.id, ref:"lomba", name:l.nama, label:nick(l), bubble:t, tone, active:l.jenis==="Masih jalan", win:l.jenis==="Menang", typing:l.status==="Lagi dikerjakan"||l.status==="Persiapan", near:nearDl(l)}; });
   const list = items(k).map(x => { const [t,tone] = itemBubble(x); const d = daysTo(x.deadline); return {id:x.id, ref:"item", name:x.nama, label:str(x.singkat).trim() || short(x.nama, 12), bubble:t, tone, active:x.status!=="Selesai", win:false, typing:x.status==="Lagi dikerjakan", near:x.status!=="Selesai" && d!==null && d>=0 && d<=7}; });
   if(k==="kuliah"){
@@ -206,6 +212,14 @@ function workers(k){
     return cl.map(c => { const [t,tone] = courseBubble(c.id); return {id:c.id, ref:"course", name:c.name, label:short(c.name || c.code, 15), bubble:t, tone, active:true, win:false, typing:tone==="warn", near:tone==="warn"}; }).concat(list);
   }
   return list;
+}
+// calendar events today or tomorrow show up in the worker's speech bubble
+function workers(k){
+  const W = baseWorkers(k);
+  if(!gcCache.events.length) return W;
+  gcEventsFor(k).forEach(e => { const d = daysTo(e.date); if(d===null || d<0 || d>1 || !e.place.wid) return; const w = W.find(x => x.id===e.place.wid); if(!w || (!w.active && w.ref!=="course") || w.gc) return;
+    w.gc = true; w.bubble = (d===0 ? "Hari ini" : "Besok")+(e.time ? " "+e.time : "")+": "+short(gcTitle(e.title), 14); w.tone = "warn"; w.near = true; });
+  return W;
 }
 function officeLayout(){
   const F = floorOf(floor), W = workers(F.k);
@@ -513,15 +527,16 @@ function tasksHTML(){
 function render(){
   const v = $("view-lomba"); if(!v) return;
   seedOnce();
-  const sig = JSON.stringify([mode, floor, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId]), today()]);
+  const sig = JSON.stringify([mode, floor, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId]), today(), gcCache.at, gcBusy, gcErr, gcOk(), arr(logDoc(floor).items).length, col("todos").filter(t => t.office===floor).map(t => [t.id,t.done,t.due]), gcClient()]);
   const dot = $("lombaDot"); if(dot) dot.hidden = !col("lomba").some(nearDl);
   if(sig===lastSig) return; lastSig = sig;
   if(OFF){ cancelAnimationFrame(OFF.raf); OFF = null; }
+  const keepTxt = $("kcText") ? $("kcText").value : "";
   const F = floorOf(floor), isL = F.k==="lomba";
   const help = isL ? "Klik karyawan untuk lihat detail lomba. Klik meja Penulis, Editor, Reviewer, atau Bos untuk lihat kartu tugasnya. Klik lemari untuk lihat semua sertifikat."
     : F.k==="kuliah" ? "Satu karyawan untuk tiap mata kuliah di menu Courses. Balonnya ikut tugas di To-do. Klik meja kosong untuk tambah karyawan lain."
     : "Klik karyawan untuk lihat atau ubah detailnya. Klik meja kosong untuk tambah karyawan baru.";
-  const body = mode==="tabel" ? tableHTML() : mode==="tugas" ? tasksHTML() : `${officeHTML()}<p class="small muted">${help}</p>`;
+  const body = mode==="tabel" ? tableHTML() : mode==="tugas" ? tasksHTML() : `${officeHTML()}<p class="small muted">${help}</p>${feedHTML()}`;
   v.innerHTML = `<div class="section-head"><div><div class="label">Gedung Azel · Lantai ${FLOORS.indexOf(F)+1}</div><h2>${esc(F.nama)}</h2></div><button class="btn small" type="button" data-act="add">${isL ? "Tambah lomba" : "Tambah karyawan"}</button></div>
     ${liftHTML()}
     ${statsHTML()}
@@ -529,6 +544,8 @@ function render(){
     ${body}
     <div class="btn-row"><button class="btn ghost" type="button" data-act="bos">Laporan Bos</button><button class="btn ghost" type="button" data-act="inbox">Kotak Masuk Bos</button><button class="btn ghost" type="button" data-act="lemari">Lemari Sertifikat</button></div>`;
   if(mode==="gedung") startOffice();
+  if(keepTxt && $("kcText")) $("kcText").value = keepTxt;
+  if(gcOk() && Date.now()-gcCache.at > 15*60e3 && !gcBusy) setTimeout(gcFetch, 50);
 }
 
 /* ---------- kantor workers (non-lomba floors) ---------- */
@@ -910,10 +927,12 @@ async function bosRead(){
 function applyUpd(u){
   if(u.done) return;
   if(u.kind==="todo"){
-    put("todos", {title:u.judul, label:"", desc:(u.catatan ? u.catatan+"\n" : "")+"Dari Kotak Masuk Bos, "+floorOf(floor).nama, due: u.tanggal ? u.tanggal+"T"+(u.jam||"23:59") : "", done:false, createdAt:Date.now()});
+    logOffice(floor, "Bos", "To-do baru: "+u.judul+(u.tanggal ? " ("+fmtTgl(u.tanggal)+(u.jam ? " "+u.jam : "")+")" : ""));
+    put("todos", {office:floor, title:u.judul, label:"", desc:(u.catatan ? u.catatan+"\n" : "")+"Dari Kotak Masuk Bos, "+floorOf(floor).nama, due: u.tanggal ? u.tanggal+"T"+(u.jam||"23:59") : "", done:false, createdAt:Date.now()});
     u.done = true; return;
   }
   if(u.kind==="item"){
+    logOffice(floor, "Bos", u.id==="baru" ? "Karyawan baru: "+u.nama : (itemBy(u.id)||{}).nama+" diperbarui"+(u.status ? ", status "+u.status : "")+(u.deadline ? ", deadline "+fmtTgl(u.deadline) : ""));
     if(u.id==="baru") put("kantor", {id:"k_"+newId(), office:floor, nama:u.nama, singkat:u.singkat||"", status:u.status||"Lagi dikerjakan", deadline:u.deadline||"", catatan:u.catatan||"", createdAt:Date.now()});
     else { const it = itemBy(u.id); if(!it) return; const ch = {}; if(u.status) ch.status = u.status; if(u.deadline) ch.deadline = u.deadline; if(u.catatan) ch.catatan = (it.catatan ? it.catatan+"\n" : "")+fmtTgl(today())+": "+u.catatan; put("kantor", Object.assign({}, it, ch)); }
     u.done = true; return;
@@ -927,7 +946,113 @@ function applyUpd(u){
     if(u.catatan) ch.catatan = (l.catatan ? l.catatan+"\n" : "")+fmtTgl(today())+": "+u.catatan;
     put("lomba", Object.assign({}, l, ch));
   }
+  logOffice("lomba", "Bos", u.id==="baru" ? "Lomba baru: "+u.nama : (lombaBy(u.id)||{}).nama+" diperbarui"+(u.status ? ", status "+u.status : "")+(u.hasil ? ", hasil "+u.hasil : ""));
   u.done = true;
+}
+
+/* ---------- Google Calendar (read-only) and the office chat ---------- */
+// Uses the same Google Client ID as the Emails menu. The token lives only in this browser tab.
+const GC_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+const GC_TKEY = "azel-gcal-token", GC_CACHE = "azel.gcal.events", GC_ON = "azel.gcal.on";
+const lsx = { get(k,d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} } };
+let gcTok = (() => { try{ return JSON.parse(sessionStorage.getItem(GC_TKEY) || "null"); }catch(e){ return null; } })();
+let gcCache = lsx.get(GC_CACHE, {at:0, events:[]});
+let gcBusy = false, gcErr = "", gisP2 = null;
+const gcOk = () => gcTok && gcTok.exp > Date.now() + 60000;
+const mailPrefs = () => col("prefs").find(x => x.id==="mail") || {};
+const gcClient = () => str(mailPrefs().clientId).trim();
+function gcLoadGis(){
+  if(window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  if(!gisP2) gisP2 = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = res; s.onerror = () => { gisP2 = null; rej(new Error("gis")); }; document.head.appendChild(s); });
+  return gisP2;
+}
+async function gcConnect(){
+  if(!gcClient()){ toast("Atur Google dulu di menu Emails (Client ID yang sama dipakai di sini)."); return; }
+  try{ await gcLoadGis(); }catch(e){ toast("Login Google tidak bisa dimuat. Cek internet."); return; }
+  const tc = google.accounts.oauth2.initTokenClient({client_id:gcClient(), scope:GC_SCOPE, login_hint: mailPrefs().email || undefined,
+    callback: r => { if(r && r.access_token){ gcTok = {t:r.access_token, exp:Date.now()+(r.expires_in||3600)*1000}; try{ sessionStorage.setItem(GC_TKEY, JSON.stringify(gcTok)); }catch(e){} lsx.set(GC_ON, true); gcErr = ""; gcFetch(); } else { gcErr = "Google tidak memberi izin. Cek pengaturan Google Cloud."; lastSig = ""; render(); } },
+    error_callback: e => { gcErr = (e && e.type)==="popup_closed" ? "" : "Jendela login Google tertutup atau diblokir."; lastSig = ""; render(); }});
+  tc.requestAccessToken({prompt: lsx.get(GC_ON, false) ? "" : "consent"});
+}
+async function gcFetch(){
+  if(gcBusy) return; if(!gcOk()){ gcConnect(); return; }
+  gcBusy = true; lastSig = ""; render();
+  try{
+    const from = new Date(); from.setDate(from.getDate()-1); const to = new Date(); to.setDate(to.getDate()+45);
+    const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin="+encodeURIComponent(from.toISOString())+"&timeMax="+encodeURIComponent(to.toISOString());
+    const r = await fetch(url, {headers:{Authorization:"Bearer "+gcTok.t}});
+    if(r.status===401){ gcTok = null; try{ sessionStorage.removeItem(GC_TKEY); }catch(e){} throw new Error("token"); }
+    if(r.status===403){ const t = await r.text(); throw new Error(/has not been used|disabled/i.test(t) ? "api" : "403"); }
+    if(!r.ok) throw new Error("http");
+    const j = await r.json();
+    const events = arr(j.items).filter(e => e.status!=="cancelled" && e.summary).map(e => {
+      const s = e.start || {}; const date = s.date || str(s.dateTime).slice(0,10); const time = s.dateTime ? str(s.dateTime).slice(11,16) : "";
+      return {id:str(e.id), title:str(e.summary), date, time, desc:short(str(e.description).replace(/<[^>]+>/g," "), 200)};
+    });
+    gcCache = {at:Date.now(), events}; lsx.set(GC_CACHE, gcCache); gcErr = "";
+    gcSyncTodos();
+  }catch(e){ gcErr = e.message==="api" ? "Google Calendar API belum diaktifkan di Google Cloud kamu." : e.message==="token" ? "Login Google sudah habis. Tekan Sambungkan lagi." : "Kalender tidak bisa dibaca sekarang. Coba lagi nanti."; }
+  gcBusy = false; lastSig = ""; render();
+}
+// Which office (and which worker) an event belongs to: a [Tag] at the start of the title, a worker's name, or a keyword.
+const FLOOR_WORDS = {lomba:["lomba","poster","esai","lkti","paper"], karier:["karier","karir","portofolio","cv","linkedin","magang kerja"], kuliah:["kuliah","kelas","uts","uas","kuis","quiz","praktikum"],
+  ukm:["ukm","ukmp","penalaran","pkm","mubes","ppi"], kandui:["kandui","kcf","cashbook"], belajar:["beasiswa","ielts","toefl","scholarship","credit earning"], cuan:["cuan","silver palace","tiktok","youtube","konten","live"]};
+const gcTitle = t => str(t).replace(/^\s*\[[^\]]*\]\s*/, "");
+function eventPlace(ev){
+  const t = " "+str(ev.title).toLowerCase()+" ";
+  const tag = (t.match(/^\s*\[([^\]]+)\]/) || [])[1];
+  let fl = null;
+  if(tag){ const g = tag.trim(); fl = FLOORS.find(f => f.k===g || f.nama.toLowerCase().includes(g) || arr(FLOOR_WORDS[f.k]).includes(g)); }
+  const order = fl ? [fl] : FLOORS;
+  for(const f of order){
+    const w = baseWorkers(f.k).find(w => { const a = str(w.label).toLowerCase(), b = str(w.name).toLowerCase(); return (a.length>=3 && t.includes(a)) || (b.length>=4 && t.includes(b)); });
+    if(w) return {floor:f.k, wid:w.id, ref:w.ref};
+  }
+  if(fl) return {floor:fl.k};
+  for(const f of FLOORS) if(arr(FLOOR_WORDS[f.k]).some(k => new RegExp("[^a-z]"+k.replace(/ /g,"\\s")+"[^a-z]").test(t))) return {floor:f.k};
+  return null;
+}
+const gcEventsFor = k => gcCache.events.map(e => Object.assign({}, e, {place:eventPlace(e)})).filter(e => e.place && e.place.floor===k);
+function gcSyncTodos(){
+  const seenDoc = pref("gcalSeen") || {id:"gcalSeen", ids:[]};
+  const seen = new Set(arr(seenDoc.ids)); let added = 0, changed = false;
+  gcCache.events.forEach(e => {
+    if(daysTo(e.date) < 0) return;
+    const pl = eventPlace(e); if(!pl) return;
+    const id = "gc_"+e.id.replace(/[^a-zA-Z0-9_]/g,"").slice(0,60);
+    const due = e.date+"T"+(e.time || "23:59");
+    const old = col("todos").find(x => x.id===id);
+    if(old){ if(!old.done && (old.due!==due || old.title!==gcTitle(e.title))) put("todos", Object.assign({}, old, {due, title:gcTitle(e.title)})); return; }
+    if(seen.has(id)) return;
+    put("todos", {id, title:gcTitle(e.title), label: pl.ref==="course" ? pl.wid : "", desc:"Dari Google Calendar"+(e.desc ? ": "+e.desc : ""), due, done:false, createdAt:Date.now(), office:pl.floor});
+    seen.add(id); added++; changed = true;
+    logOffice(pl.floor, "Kalender", "Jadwal baru masuk To-do: "+gcTitle(e.title)+" ("+fmtTgl(e.date)+(e.time ? " "+e.time : "")+")");
+  });
+  if(changed) put("prefs", {id:"gcalSeen", ids:[...seen].slice(-400)});
+  if(added) toast(added+" jadwal dari Google Calendar masuk ke To-do.");
+}
+// office chat log: one prefs doc per floor, newest last
+const logDoc = k => pref("klog_"+k) || {id:"klog_"+k, items:[]};
+function logOffice(k, who, text){
+  const d = logDoc(k); const items2 = arr(d.items).concat([{at:Date.now(), who, text:short(text, 300)}]).slice(-40);
+  put("prefs", {id:"klog_"+k, items:items2});
+}
+const hm = ms => { const d = new Date(ms); return d.toLocaleDateString("id-ID",{day:"numeric",month:"short"})+" "+String(d.getHours()).padStart(2,"0")+"."+String(d.getMinutes()).padStart(2,"0"); };
+function feedHTML(){
+  const F = floorOf(floor);
+  const evs = gcEventsFor(F.k).filter(e => { const d = daysTo(e.date); return d!==null && d>=0 && d<=14 && !col("todos").some(t => t.id==="gc_"+e.id.replace(/[^a-zA-Z0-9_]/g,"").slice(0,60)); }).slice(0,8);
+  const todos = col("todos").filter(t => t.office===F.k && !t.done).sort((a,b) => str(a.due||"9").localeCompare(str(b.due||"9"))).slice(0,8);
+  const log = arr(logDoc(F.k).items).slice(-12);
+  const gcLine = !gcClient() ? `<p class="small muted">Google Calendar: atur Google dulu di menu Emails, lalu sambungkan di sini.</p>`
+    : `<div class="lb-gc"><span class="small">${gcCache.at ? "Kalender diperbarui "+hm(gcCache.at) : "Google Calendar belum tersambung"}</span>${gcBusy ? `<span class="small muted">Membaca…</span>` : gcOk() ? `<button class="btn small ghost" type="button" data-gc="refresh">Segarkan</button>` : `<button class="btn small bluebtn" type="button" data-gc="connect">${gcCache.at ? "Sambungkan lagi" : "Sambungkan Google Calendar"}</button>`}</div>${gcErr ? `<p class="notice small">${esc(gcErr)}</p>` : ""}`;
+  return `<div class="card lb-feed"><div class="section-head"><h3>Obrolan ${esc(F.nama)}</h3></div>
+    ${gcLine}
+    ${evs.length ? `<b class="small">Jadwal 2 minggu ke depan</b><div class="lb-list">${evs.map(e => `<div class="lb-msg cal"><span class="who">Kalender</span><span>${esc(gcTitle(e.title))}</span><span class="when">${esc(fmtTgl(e.date))}${e.time ? " "+esc(e.time) : ""}</span></div>`).join("")}</div>` : ""}
+    ${todos.length ? `<b class="small">To-do kantor ini</b><div class="lb-list">${todos.map(t => `<div class="lb-msg todo"><span class="who">To-do</span><span>${esc(t.title)}</span><span class="when">${t.due ? esc(fmtTgl(str(t.due).slice(0,10)))+(str(t.due).slice(11,16) && str(t.due).slice(11,16)!=="23:59" ? " "+esc(str(t.due).slice(11,16)) : "") : "tanpa tanggal"}</span></div>`).join("")}</div>` : ""}
+    <b class="small">Kabar terbaru</b>
+    ${log.length ? `<div class="lb-chat">${log.map(m => `<div class="lb-msg ${m.who==="Azel" ? "me" : ""}"><span class="who">${esc(m.who)}</span><span>${esc(m.text)}</span><span class="when">${esc(hm(m.at))}</span></div>`).join("")}</div>` : `<p class="small muted">Belum ada kabar. Tulis apa yang sudah kamu kerjakan di kantor ini.</p>`}
+    <textarea id="kcText" style="min-height:70px" placeholder="Contoh: Sudah rekam 3 video, sisa grafik Low vs Max."></textarea>
+    <div class="btn-row"><button class="btn ghost small" type="button" data-chat="log">Catat saja</button><button class="btn small" type="button" data-chat="bos">Catat dan minta Bos baca</button></div></div>`;
 }
 
 /* ---------- events ---------- */
@@ -949,6 +1074,11 @@ document.addEventListener("click", e => {
   if(el.dataset.lb==="save"){ saveLomba(el.dataset.id); return; }
   if(el.dataset.lb==="del"){ const id = el.dataset.id; twoTap(el, "Tekan lagi untuk hapus", () => { del("lomba", id); closeP(); toast("Lomba dihapus."); }); return; }
   if(el.dataset.cert==="pick"){ pendingLomba = el.dataset.l || null; pendingItem = el.dataset.item || null; const f = $("ctFile"); if(f) f.click(); return; }
+  if(el.dataset.gc==="connect"){ gcConnect(); return; }
+  if(el.dataset.gc==="refresh"){ gcFetch(); return; }
+  if(el.dataset.chat){ const tx = $("kcText") ? $("kcText").value.trim() : ""; if(!tx){ toast("Tulis kabarnya dulu."); return; }
+    logOffice(floor, "Azel", tx); $("kcText").value = "";
+    if(el.dataset.chat==="bos"){ openInbox(); $("ibText").value = tx; bosRead(); } else toast("Tercatat."); return; }
   if(el.dataset.floor){ setFloor(el.dataset.floor); lastSig = ""; render(); return; }
   if(el.dataset.it==="save"){ saveItem(el.dataset.id); return; }
   if(el.dataset.it==="del"){ const id = el.dataset.id; twoTap(el, "Tekan lagi untuk hapus", () => { del("kantor", id); closeP(); toast("Karyawan dihapus."); }); return; }
