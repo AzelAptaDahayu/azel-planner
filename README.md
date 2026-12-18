@@ -1,6 +1,6 @@
 # Azel's Study Planner
 
-A pastel study planner that works on laptop, phone and iPad: timetable with schedule changes and free-time ideas, to-do list, course folders with flashcards, calendar, IELTS practice with Pita (an AI tutor), vocabulary cards and review, Duolingo-style Grammar and Math courses, chess against Pita, focus timer, and money pockets.
+A pastel study planner that works on laptop, phone and iPad: timetable with schedule changes and free-time ideas, to-do list, course folders with flashcards, calendar, IELTS practice with Pita (an AI tutor), vocabulary cards and review, Duolingo-style Grammar and Math courses, chess against Pita, focus timer, money pockets, and a Lomba office (competition tracker, certificate cabinet, and Editor/Reviewer/Bos task cards).
 
 ## Using it
 
@@ -34,6 +34,7 @@ Open your private planner link once on each device. Or, on a device that already
 | `pitachess.js` | Chess against Pita |
 | `present.js` | Present: memorise a talk by typing the gaps, then saying each sentence (speech check) |
 | `followups.js` | Emails: Pita watches your starred Gmail (read-only) and pops up when a guest needs you |
+| `lomba.js` | Lomba: competition tracker (Gedung pixel office, Tabel, Tugas cards), Lemari Sertifikat, and AI Editor, Reviewer and Bos (same Gemini key as Pita). Certificate files are stored in the `certfiles` collection |
 | `chesslib.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause) |
 | `qrcode.js` | QR code for connecting another device ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT) |
 | `firestore.rules` | Firebase security rules (paste into Firestore → Rules) |
