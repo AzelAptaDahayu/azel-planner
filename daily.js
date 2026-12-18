@@ -283,6 +283,7 @@ function speakQ(){
   const q = R.qs[R.i], e = ENTRIES[q.word.toLowerCase()]; R.cur = q; R.e = e; R.tries = 0;
   bar(R.i, R.qs.length);
   $("dmQ").innerHTML = `<div class="lq"><div class="label">Question ${R.i + 1} of ${R.qs.length}</div><div class="dm-q">${esc(q.q)}</div>
+    <div class="small muted">👆 Don't know a word? Tap it.</div>
     <div class="small">Must use: <span class="vchip dm-must">${esc(e.word)}</span> <span class="vid">🇮🇩 ${esc(e.ids[0])}</span></div>
     ${q.starter ? `<details class="small"><summary>Need a start?</summary>“${esc(q.starter)}”</details>` : ""}
     <textarea class="in dm-ans" id="dmAns" rows="4" placeholder="Tap 🎤 and answer out loud (2–3 sentences), or type here"></textarea>
@@ -314,21 +315,52 @@ async function judge(){
     fb.innerHTML = `<p class="lfb no">You didn't use <b>${esc(e.word)}</b> yet. Try again: ${esc(e.cols[0] || e.word)}…</p>`;
     say(`I didn't hear “${e.word}”. Say it again and use it.`, "strict"); return;
   }
-  let ok = true, html = `<p class="lfb ok">✓ You used <b>${esc(e.word)}</b>.</p>`;
+  let ok = true, html = `<p class="lfb ok">✓ You used <b>${esc(e.word)}</b>.</p>`, band9 = "";
   try{
     if(IE().ai && IE().prefs && IE().prefs().key){
-      fb.innerHTML = `<p class="small">Pita is checking your sentence…</p>`; say("Checking…", "thinking", "think");
-      const r = await IE().ai(`You are a strict but kind IELTS tutor. Check if the target word is used correctly (meaning, grammar, collocation). Answers come from speech recognition, so ignore small transcription slips and punctuation. Simple English. Return only JSON.`,
-        [{text:`Question: ${R.cur.q}\nTarget word: ${e.word} (${e.types.join("/")}; means: ${e.ids.join(" / ")}; common: ${e.cols.join("; ")})\nAzel's answer: "${ans.slice(0, 900)}"\nJSON {"correct": true|false, "better": "her key sentence, corrected and natural (band 7-8)", "tip": "one short tip", "tip_id": "the same tip in Bahasa Indonesia"}`}], {temp:0.2});
-      ok = r.correct !== false;
-      html = `<p class="lfb ${ok ? "ok" : "no"}">${ok ? "✓ Good use of" : "Almost: check how you used"} <b>${esc(e.word)}</b>.</p>${r.better ? `<div class="small"><b>Better:</b> “${esc(String(r.better))}”</div>` : ""}${r.tip ? `<div class="small">💡 ${esc(String(r.tip))}</div>` : ""}${r.tip_id ? `<div class="vid">🇮🇩 ${esc(String(r.tip_id))}</div>` : ""}`;
+      fb.innerHTML = `<p class="small">Pita is checking your answer…</p>`; say("Checking your words and your grammar…", "thinking", "think");
+      const r = await IE().ai(`You are a strict but kind IELTS Speaking examiner and tutor for an Indonesian student. The answer came from speech recognition, so ignore punctuation, capital letters and obvious transcription slips; judge grammar, word choice and the target word. Simple English. Return only JSON.`,
+        [{text:`Question: ${R.cur.q}\nTarget word: ${e.word} (${e.types.join("/")}; means: ${e.ids.join(" / ")}; common: ${e.cols.join("; ")})\nAzel's answer: "${ans.slice(0, 1200)}"
+JSON {"correct": true|false (is the target word used correctly?),
+ "word_note": "one short sentence about how she used the target word",
+ "grammar": [up to 5 items {"wrong": "exact words from her answer", "right": "corrected words", "why_id": "short reason in Bahasa Indonesia"}],
+ "corrected": "her whole answer with only the grammar and word mistakes fixed, same ideas and same length",
+ "band9": "a natural band 9 (C2) spoken answer to the question, 3-4 sentences, about 60-80 words, using the target word naturally, plain spoken English (no lists, no headings)",
+ "tip": "one short tip for a higher band", "tip_id": "the same tip in Bahasa Indonesia"}`}], {temp:0.3});
+      ok = r.correct !== false; band9 = String(r.band9 || "").trim();
+      const gr = arr(r.grammar).filter(g => g && g.wrong && g.right);
+      html = `<p class="lfb ${ok ? "ok" : "no"}">${ok ? "✓ Good use of" : "Almost: check how you used"} <b>${esc(e.word)}</b>.${r.word_note ? ` <span class="small">${esc(String(r.word_note))}</span>` : ""}</p>
+        ${gr.length ? `<div class="dm-sec"><b>Grammar fixes</b>${gr.map(g => `<div class="fix"><span class="o">${esc(g.wrong)}</span><span class="b">→ ${esc(g.right)}</span>${g.why_id ? `<span class="small muted">${esc(g.why_id)}</span>` : ""}</div>`).join("")}</div>` : `<p class="small">✓ No grammar mistakes found.</p>`}
+        ${r.corrected ? `<details class="dm-sec"><summary><b>Your answer, corrected</b></summary><p class="small">${esc(String(r.corrected))}</p></details>` : ""}
+        ${band9 ? `<div class="dm-sec dm-b9"><b>Band 9 answer</b><p>${esc(band9)}</p></div>` : ""}
+        ${r.tip ? `<div class="small">💡 ${esc(String(r.tip))}</div>` : ""}${r.tip_id ? `<div class="vid">🇮🇩 ${esc(String(r.tip_id))}</div>` : ""}`;
     }
   }catch(err){ ok = true; }
   R.tries++;
-  if(!ok && R.tries < 3){ fb.innerHTML = html + `<div class="btn-row"><button class="btn small" type="button" data-dm="retry">Say it again, better</button><button class="btn ghost small" type="button" data-dm="nextq">Next question</button></div>`; say("Read the better sentence out loud, then try once more.", "asking"); return; }
-  R.doneN++; saveLog(today(), {speak: Math.max(logOf(today()).speak || 0, 0) + 1});
-  fb.innerHTML = html + `<div class="btn-row"><button class="btn small" type="button" data-dm="nextq">${R.i + 1 < R.qs.length ? "Next question" : "Finish"}</button>${html.includes("Better:") ? `<button class="btn ghost small" type="button" data-dm="hearbetter">🔊 Hear the better one</button>` : ""}</div>`;
+  if(!ok && R.tries < 3){ fb.innerHTML = html + `<div class="btn-row"><button class="btn small" type="button" data-dm="retry">Say it again, better</button><button class="btn ghost small" type="button" data-dm="nextq">Next question</button></div>`; say("Read the band 9 answer, then try once more.", "asking"); return; }
+  R.band9 = band9;
+  if(band9 && window.__practice){
+    // strict: the band 9 answer must be said out loud before the answer counts
+    fb.innerHTML = html + `<div class="btn-row"><button class="btn" type="button" data-dm="say9">🎤 Now say the band 9 answer (required)</button><button class="btn ghost small" type="button" data-dm="hear" data-t="${esc(band9)}">🔊 Hear it</button></div>`;
+    say(ok ? "Good! Now make the band 9 version yours: say it out loud." : "Now say the band 9 version out loud. That's how it sticks.", ok ? "happy" : "asking");
+    return;
+  }
+  countAnswer(html, ok);
+}
+function countAnswer(html, ok){
+  R.doneN++; saveLog(today(), {speak: (logOf(today()).speak || 0) + 1});
+  const fb = $("dmFb");
+  fb.innerHTML = html + `<div class="btn-row"><button class="btn small" type="button" data-dm="nextq">${R.i + 1 < R.qs.length ? "Next question" : "Finish"}</button></div>`;
   say(ok ? pick(["Nice! That word is becoming yours.", "Good answer!", "Yes! That sounds academic."]) : "Okay, we move on. Remember the better sentence.", ok ? "love" : "asking");
+}
+function sayBand9(){
+  const keep = $("dmFb").innerHTML.replace(/<div class="btn-row">[\s\S]*$/, "");
+  window.__practice.start({mode:"speak", title:"Say the band 9 answer", sub:`Uses “${R.e.word}”`, items:[{text:R.band9}], doneText:`You said a band 9 answer with “${R.e.word}”, twice.`,
+    onDone: finished => {
+      if(!R || R.mode !== "speak") return;
+      if(finished){ countAnswer(keep + `<p class="lfb ok">✓ Band 9 answer practised</p>`, true); }
+      else { $("dmFb").innerHTML = keep + `<div class="btn-row"><button class="btn" type="button" data-dm="say9">🎤 Say the band 9 answer (required)</button></div>`; say("We stopped halfway. Say the band 9 answer to finish this question.", "strict"); }
+    }});
 }
 function finishSpeak(){
   bar(1, 1);
@@ -370,7 +402,7 @@ document.addEventListener("click", e => {
     case "judge": judge(); break;
     case "retry": $("dmAns").value = ""; $("dmFb").innerHTML = ""; break;
     case "nextq": R.i++; speakQ(); break;
-    case "hearbetter": { const b = $("dmFb").querySelector(".small"); if(b) hearText(b.textContent.replace(/^Better:\s*/, "").replace(/[“”]/g, "")); break; }
+    case "say9": sayBand9(); break;
     case "per": saveSettings({perDay:+el.dataset.v}); el.parentElement.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === el)); break;
     case "saveset": { const times = ($("dmTimes").value || "").split(/[,\s]+/).map(t => t.trim()).filter(t => /^\d{1,2}:\d{2}$/.test(t)).map(t => t.padStart(5, "0")).sort(); saveSettings({times, lockChess: $("dmLock").checked}); P.closeP(); toast("Saved."); render(); break; }
   }

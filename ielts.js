@@ -952,6 +952,7 @@ function showReport(id, fresh){
     if(r.model_answer && r.model_answer.answer) h += `<details class="card"><summary>Band 9 model answer</summary><p class="small muted">${esc(r.model_answer.question)}</p><p style="white-space:pre-wrap">${esc(r.model_answer.answer)}</p></details>`;
     if(r.improved && r.improved.better) h += `<details class="card"><summary>One paragraph, rewritten</summary><p class="small o-text">${esc(r.improved.original)}</p><p style="white-space:pre-wrap">${esc(r.improved.better)}</p></details>`;
     if(r.tips_id) h += `<div class="hint"><b>Tips:</b> ${esc(r.tips_id)}</div>`;
+    if(window.__practice) h += window.__practice.buttonsFor(s);
     if(arr(s.items).length) h += `<details class="card"><summary>Your answers (transcripts)</summary>${arr(s.items).map(it => `<p class="small"><b>${esc(it.q)}</b><br>${esc(it.transcript || "(no answer)")}${it.secs ? ` <span class="muted">· ${it.secs}s</span>` : ""}</p>`).join("")}</details>`;
     if(s.answer) h += `<details class="card"><summary>Your answer (${s.words||words(s.answer)} words)</summary>${s.question && s.question.series ? task1Visual(s.question) : ""}<p class="small muted" style="white-space:pre-wrap">${esc(s.question ? s.question.prompt : "")}</p><p style="white-space:pre-wrap">${esc(s.answer)}</p></details>`;
   }
@@ -959,6 +960,7 @@ function showReport(id, fresh){
     h += `<h3>Answers</h3>${arr(r.questions).map(q => `<div class="qitem ${q.ok ? "ok" : "bad"}"><b>${esc(q.n)}. ${esc(q.q)}</b>
       <span class="small">${q.ok ? "✓ Correct" : "✗ Your answer: "+esc(q.yours || "(empty)")} · <b>Answer: ${esc(q.answer)}</b></span>${q.explain_id ? `<span class="small muted">${esc(q.explain_id)}</span>` : ""}</div>`).join("")}`;
     if(arr(r.paragraphs).length) h += `<details class="card passage"><summary>Passage</summary>${arr(r.paragraphs).map(p => `<p><b class="pl">${esc(p.label)}</b>${esc(p.text)}</p>`).join("")}</details>`;
+    if(window.__practice) h += window.__practice.buttonsFor(s);
     if(arr(r.lines).length) h += `<details class="card"><summary>Recording script</summary>${arr(r.lines).map(l => `<p class="small"><b>${esc(l.speaker)}:</b> ${esc(l.text)}</p>`).join("")}</details>`;
   }
   if(s.kind==="manual") h += `<div class="card"><p>${esc(s.source || "Logged score")}</p>${s.raw!=null ? `<p class="small muted">${s.raw} / 40 correct</p>` : ""}</div>`;
