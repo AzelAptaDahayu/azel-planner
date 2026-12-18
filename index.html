@@ -1199,7 +1199,7 @@ const HARD = new Set(["class","asdos","work","event"]);
 const tc = t => "var(--t-"+(t||"rest")+")";
 
 /* ================= data layer ================= */
-const COLS = ["todos","events","adjust","courses","sets","links","anchors","focuslog","ielts","prefs","vocab","learn","scripts","mailmarks","daily","lomba","lombatasks","certs"];
+const COLS = ["todos","events","adjust","courses","sets","links","anchors","focuslog","ielts","prefs","vocab","learn","scripts","mailmarks","daily","lomba","lombatasks","certs","kantor"];
 const D = {mode:"loading", db:null, assets:null, cols:{}, loaded:{}};
 COLS.forEach(c => { D.cols[c] = []; D.loaded[c] = false; });
 function wq(fn){
@@ -2384,7 +2384,7 @@ setInterval(() => {
   if(today()!==lastDay){ lastDay = today(); weekOff = 0; selDate = today(); renderAll(); renderAnchors(); renderStats(); }
 }, 5000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ renderAll(); paintTimer(); if(timer.mode==="focus") keepAwake(true); } });
-window.__plannerAPI = {$, esc, put, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show};
+window.__plannerAPI = {$, esc, put, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
 if("serviceWorker" in navigator && location.protocol==="https:") window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline mode unavailable", e)); });
 })();
 </script>
