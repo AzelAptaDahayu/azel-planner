@@ -34,6 +34,7 @@ Open your private planner link once on each device. Or, on a device that already
 | `pitachess.js` | Chess against Pita |
 | `present.js` | Present: memorise a talk by typing the gaps, then saying each sentence (speech check) |
 | `followups.js` | Emails: Pita watches your starred Gmail (read-only) and pops up when a guest needs you |
+| `lomba.js` | Lomba: 7-floor office building (Lomba, Karier, Kuliah, UKM, Kandui, Beasiswa, Cuan) in pixel art, competition tracker table, task cards with AI Editor, Reviewer and Bos (same Gemini key as Pita), and Lemari Sertifikat. Certificate files are stored in the `certfiles` collection |
 | `daily.js` | Today's English mission: 5 academic words a day, review, speaking with Pita using the words, one lesson; Chess locks until done |
 | `practice.js` | Practise feedback: say the band 9 answer, type the band 9 paragraph, redo wrong Reading/Listening questions, shadow the Listening recording |
 | `wordtap.js` | Tap any English word (IELTS, daily mission, practice, Grammar, Writing): Indonesian meaning, word class, pronunciation, translate the sentence, + Add to My words |

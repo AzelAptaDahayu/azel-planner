@@ -808,6 +808,7 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
   </section>
 
   <!-- VOCABULARY (filled by vocab.js) -->
+  <section id="view-lomba" class="section" style="gap:16px" hidden></section>
   <section id="view-vocab" class="section" style="gap:18px" hidden></section>
 
   <!-- GRAMMAR and MATH (filled by learn.js + grammar.js / math.js) -->
@@ -1010,6 +1011,8 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>Courses</button>
   <button role="tab" id="tab-cal" aria-selected="false" data-v="cal" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>Calendar</button>
+  <button role="tab" id="tab-lomba" aria-selected="false" data-v="lomba" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.4M17 6h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13v3.5M8.5 20.5h7M9.5 20.5l.5-4h4l.5 4"/></svg>Lomba<span class="dot" id="lombaDot" hidden></span></button>
   <button role="tab" id="tab-ielts" aria-selected="false" data-v="ielts" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5v-8Z"/><path d="m9 12.5 3-7 3 7M10.2 10h3.6"/></svg>IELTS</button>
   <button role="tab" id="tab-vocab" aria-selected="false" data-v="vocab" type="button">
@@ -1216,7 +1219,7 @@ const HARD = new Set(["class","asdos","work","event"]);
 const tc = t => "var(--t-"+(t||"rest")+")";
 
 /* ================= data layer ================= */
-const COLS = ["todos","events","adjust","courses","sets","links","anchors","focuslog","ielts","prefs","vocab","learn","scripts","mailmarks","daily"];
+const COLS = ["todos","events","adjust","courses","sets","links","anchors","focuslog","ielts","prefs","vocab","learn","scripts","mailmarks","daily","lomba","lombatasks","certs","kantor"];
 const D = {mode:"loading", db:null, assets:null, cols:{}, loaded:{}};
 COLS.forEach(c => { D.cols[c] = []; D.loaded[c] = false; });
 function wq(fn){
@@ -1517,7 +1520,7 @@ function ideaAttrs(date, b){
 
 /* ================= tabs ================= */
 let view = "today";
-const VIEWS = ["today","todo","followups","courses","cal","ielts","vocab","grammar","writing","present","math","focus","money","chess"];
+const VIEWS = ["today","todo","followups","courses","cal","lomba","ielts","vocab","grammar","writing","present","math","focus","money","chess"];
 let RM = false; try{ RM = matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){}
 let lastIdx = 0;
 function moveTabPill(){
@@ -2385,7 +2388,7 @@ function renderAll(){
   setTimeout(() => {
     renderQueued = false;
     safe(fillSelects); safe(renderNow); safe(renderChips); safe(renderTimeline); safe(renderChanges); safe(renderDayNotes); safe(renderClassCheck); safe(renderDue);
-    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
+    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { if(window.__lombaRender) window.__lombaRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
   }, 0);
 }
 $("courseGuide").innerHTML = ["econ","macro","micro","mon","pub","urban"].map(k => `<div><b>${BUILTIN[k].name}</b><span>${esc(BUILTIN[k].how)}</span></div>`).join("") + `<div><b>Pancasila and PKn</b><span>${esc(GENERIC_HOW)}</span></div>`;
@@ -2401,7 +2404,7 @@ setInterval(() => {
   if(today()!==lastDay){ lastDay = today(); weekOff = 0; selDate = today(); renderAll(); renderAnchors(); renderStats(); }
 }, 5000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ renderAll(); paintTimer(); if(timer.mode==="focus") keepAwake(true); } });
-window.__plannerAPI = {$, esc, put, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show};
+window.__plannerAPI = {$, esc, put, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
 if("serviceWorker" in navigator && location.protocol==="https:") window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline mode unavailable", e)); });
 })();
 </script>
@@ -2417,6 +2420,7 @@ if("serviceWorker" in navigator && location.protocol==="https:") window.addEvent
 <script src="present.js"></script>
 <script src="followups.js"></script>
 <script src="daily.js"></script>
+<script src="lomba.js"></script>
 <script src="practice.js"></script>
 <script src="wordtap.js"></script>
 

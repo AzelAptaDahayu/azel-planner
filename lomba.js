@@ -45,7 +45,36 @@ const pref = id => col("prefs").find(x => x.id===id);
 const isOpen = l => l.jenis==="Masih jalan" && l.status!=="Selesai";
 const nearDl = l => { const d = daysTo(l.deadline); return isOpen(l) && d!==null && d>=0 && d<=7; };
 
+const KSEED = [
+  ["karier","k_cv","CV","CV","Lagi dikerjakan","Update prestasi dan organisasi sampai 18 Des 2026"],
+  ["karier","k_li","LinkedIn","LinkedIn","Lagi dikerjakan","Honors & Awards, Experience UKM Penalaran, postingan rekap"],
+  ["karier","k_sert","Rapikan sertifikat","Sertifikat","Lagi dikerjakan","Kumpulkan semua sertifikat di Lemari Sertifikat"],
+  ["karier","k_excel","Belajar Excel","Excel","Belum mulai",""],
+  ["karier","k_py","Belajar Python","Python","Belum mulai",""],
+  ["karier","k_sql","Belajar SQL","SQL","Belum mulai",""],
+  ["karier","k_pub","Target publikasi","Publikasi","Belum mulai",""],
+  ["ukm","k_pkm","PKM Connect 2026 (Bendahara)","PKM Connect","Selesai","Acara 21 sampai 22 Nov 2026"],
+  ["ukm","k_mubes","Mubes","Mubes","Belum mulai",""],
+  ["ukm","k_kep","Kepengurusan 2026/2027","Pengurus","Nunggu kabar",""],
+  ["ukm","k_ppi","Magang Departemen PPI","Magang PPI","Lagi dikerjakan","Mulai 16 Nov 2026"],
+  ["kandui","k_cash","Cashbook","Cashbook","Lagi dikerjakan",""],
+  ["kandui","k_mail","Email follow-up","Email","Lagi dikerjakan",""],
+  ["kandui","k_kcf","KCF","KCF","Belum mulai",""],
+  ["belajar","k_ielts","IELTS","IELTS","Lagi dikerjakan","Latihan di menu IELTS"],
+  ["belajar","k_bea","Berburu beasiswa","Beasiswa","Lagi dikerjakan",""],
+  ["belajar","k_um","Credit earning UM","Credit UM","Belum mulai",""],
+  ["cuan","k_tt","TikTok Silver Palace","TikTok","Lagi dikerjakan",""],
+  ["cuan","k_yt","YouTube Silver Palace","YouTube","Lagi dikerjakan",""],
+  ["cuan","k_kre","Program kreator Silver Palace","Kreator","Belum mulai","Nanti"]
+];
+function seedKantor(){
+  if(D.mode==="loading" || !D.loaded.kantor || !D.loaded.prefs) return;
+  if(pref("kantorSeed")) return;
+  if(!col("kantor").length) KSEED.forEach(([office,id,nama,singkat,status,catatan],i) => put("kantor", {id, office, nama, singkat, status, catatan, deadline:"", createdAt:Date.now()+i}));
+  put("prefs", {id:"kantorSeed", at:Date.now()});
+}
 function seedOnce(){
+  seedKantor();
   if(D.mode==="loading" || !D.loaded.lomba || !D.loaded.prefs) return;
   if(pref("lombaSeed")) return;
   if(!col("lomba").length) SEED.forEach(s => put("lomba", Object.assign({jenis:"Masih jalan", status:"Persiapan", deadline:"", tim:"", hasil:"", catatan:"", kriteria:"", penyelenggara:""}, s, {createdAt:Date.now()})));
@@ -70,6 +99,12 @@ css.textContent = `
 .lb-tagp.sign{background:transparent;box-shadow:none;color:#A8436A;font-family:var(--f-display);letter-spacing:.06em}
 .lb-zone{position:absolute;font-size:clamp(8px,2vw,10.5px);font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--pink-ink);pointer-events:none}
 .lb-legend{display:flex;flex-wrap:wrap;gap:6px}
+.lb-lift{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px;margin:0 -2px}
+.lb-lift::-webkit-scrollbar{display:none}
+.lb-lift button{flex:0 0 auto;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px 6px 6px;font-weight:800;font-size:.84rem;color:var(--ink)}
+.lb-lift button b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);font-size:.75rem;color:var(--pink-ink)}
+.lb-lift button[aria-pressed="true"]{background:var(--pink-soft);border-color:var(--pink)}
+.lb-lift button[aria-pressed="true"] b{background:var(--pink-ink);color:#fff}
 .lb-tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--shadow)}
 .lb-table{border-collapse:collapse;width:100%;min-width:720px;font-size:.88rem}
 .lb-table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--pink-ink);text-align:left;padding:10px;background:var(--pink-soft);white-space:nowrap}
@@ -117,63 +152,102 @@ const SKIN = ["#FCDCC8","#F6CDB2","#EDBB98","#D9A17C"];
 const HAIRC = ["#5A3D33","#2F2328","#9A6248","#8C4F3A","#7E5FB8","#4F72A8","#C0627F"];
 const SHIRTC = ["#F4AFC4","#9CC7EC","#F5D66E","#9ED9BA","#C3B2EA","#F6BE98","#FFFFFF"];
 
+const FLOORS = [
+  {k:"lomba",   nama:"Kantor Lomba",            sign:"KANTOR LOMBA", wall:"#F6EEF8", stripe:"#F0E5F3", plaque:"#F8C9D7", plaqueDeep:"#EE9AB5"},
+  {k:"karier",  nama:"Karier & Portofolio",     sign:"KARIER",       wall:"#EEF5FC", stripe:"#E4EFFA", plaque:"#CBE3F7", plaqueDeep:"#8DBBE5"},
+  {k:"kuliah",  nama:"Kuliah",                  sign:"KULIAH",       wall:"#FFF8E6", stripe:"#FBF0D3", plaque:"#FCEBA9", plaqueDeep:"#F0CC5C"},
+  {k:"ukm",     nama:"UKM Penalaran",           sign:"UKM PENALARAN",wall:"#F2EDFA", stripe:"#E9E1F7", plaque:"#E4DAF5", plaqueDeep:"#B9A6E3"},
+  {k:"kandui",  nama:"Kandui",                  sign:"KANDUI",       wall:"#EDF8F1", stripe:"#E0F2E7", plaque:"#BFE6CF", plaqueDeep:"#8FCFAE"},
+  {k:"belajar", nama:"Belajar & Beasiswa",      sign:"BEASISWA",     wall:"#EEF1FB", stripe:"#E3E8F8", plaque:"#D5DEF6", plaqueDeep:"#9DB0E6"},
+  {k:"cuan",    nama:"Penghasilan Tambahan",    sign:"CUAN",         wall:"#FFF2EA", stripe:"#FBE6D8", plaque:"#F9D3BC", plaqueDeep:"#F2A981"}
+];
+const floorOf = k => FLOORS.find(f => f.k===k) || FLOORS[0];
+let floor = (() => { try{ const f = localStorage.getItem("azel.lombaFloor"); return FLOORS.some(x => x.k===f) ? f : "lomba"; }catch(e){ return "lomba"; } })();
+const setFloor = k => { floor = k; try{ localStorage.setItem("azel.lombaFloor", k); }catch(e){} };
+const KSTATUS = ["Belum mulai","Lagi dikerjakan","Nunggu kabar","Selesai"];
+const items = k => col("kantor").filter(x => x.office===k).sort((a,b) => (a.createdAt||0)-(b.createdAt||0));
+const itemBy = id => col("kantor").find(x => x.id===id);
+function itemBubble(x){
+  if(x.status==="Selesai") return ["Selesai!", "good"];
+  const d = daysTo(x.deadline);
+  if(d!==null && d>=0 && d<=3) return ["Deadline dekat!", "warn"];
+  if(d!==null && d<0) return ["Lewat deadline", "warn"];
+  return ({"Belum mulai":["Belum mulai","info"], "Lagi dikerjakan":["Lagi kerja","info"], "Nunggu kabar":["Nunggu kabar","good"]})[x.status] || ["Lagi kerja","info"];
+}
+function courseBubble(cid){
+  const due = col("todos").filter(t => t.label===cid && !t.done && t.due).map(t => daysTo(str(t.due).slice(0,10))).filter(d => d!==null && d>=0).sort((a,b) => a-b);
+  if(due.length && due[0]<=3) return ["Tugas "+(due[0]===0 ? "hari ini" : due[0]+" hari lagi"), "warn"];
+  if(due.length) return [due.length+" tugas", "info"];
+  return ["Siap belajar", "good"];
+}
+function workers(k){
+  if(k==="lomba") return lombas().map(l => { const [t,tone] = bubbleFor(l); return {id:l.id, ref:"lomba", name:l.nama, label:nick(l), bubble:t, tone, active:l.jenis==="Masih jalan", win:l.jenis==="Menang", typing:l.status==="Lagi dikerjakan"||l.status==="Persiapan", near:nearDl(l)}; });
+  const list = items(k).map(x => { const [t,tone] = itemBubble(x); const d = daysTo(x.deadline); return {id:x.id, ref:"item", name:x.nama, label:str(x.singkat).trim() || short(x.nama, 12), bubble:t, tone, active:x.status!=="Selesai", win:false, typing:x.status==="Lagi dikerjakan", near:x.status!=="Selesai" && d!==null && d>=0 && d<=7}; });
+  if(k==="kuliah"){
+    const cl = P.courseList ? P.courseList() : [];
+    return cl.map(c => { const [t,tone] = courseBubble(c.id); return {id:c.id, ref:"course", name:c.name, label:short(c.name || c.code, 15), bubble:t, tone, active:true, win:false, typing:tone==="warn", near:tone==="warn"}; }).concat(list);
+  }
+  return list;
+}
 function officeLayout(){
-  const L = lombas();
-  const active = L.filter(l => l.jenis==="Masih jalan");
-  const done = L.filter(l => l.jenis!=="Masih jalan");
+  const F = floorOf(floor), W = workers(F.k);
+  const team = F.k==="lomba";
+  const active = W.filter(w => w.active), done = W.filter(w => !w.active);
   const desks = active.slice();
+  desks.push(null); // always one free desk for a new worker
   while(desks.length < 3 || desks.length % 3) desks.push(null);
   const rowsA = desks.length/3;
-  const yA = 54, cellH = 50;
+  const yA = 64, cellH = 50;
   const yB = yA + rowsA*cellH + 14;
-  const yC = yB + 58;
+  const yC = team ? yB + 58 : yA + rowsA*cellH + 8;
   const loungeSeats = [];
   const sofaY = yC + 18;
   [[10,sofaY],[28,sofaY],[46,sofaY],[76,sofaY+2],[98,sofaY+2]].forEach(p => loungeSeats.push({x:p[0], y:p[1], kind: p[0]<70 ? "sofa" : "arm"}));
   for(let i=loungeSeats.length; i<done.length; i++){ const k = i-5; loungeSeats.push({x:10 + (k%5)*22, y:yC+50 + Math.floor(k/5)*22, kind:"bean"}); }
   const extraRows = Math.max(0, Math.ceil((done.length-5)/5));
   const H = yC + 70 + extraRows*22;
-  return {L, active, done, desks, rowsA, yA, cellH, yB, yC, sofaY, loungeSeats, H};
+  return {F, W, team, active, done, desks, rowsA, yA, cellH, yB, yC, sofaY, loungeSeats, H, wins: F.k==="lomba" ? W.filter(w => w.win).length : 0};
 }
 function officeHTML(){
-  const g = officeLayout();
+  const g = officeLayout(), F = g.F;
   const pc = (v, t) => (v/t*100).toFixed(2)+"%";
   const X = v => pc(v, OW), Y = v => pc(v, g.H);
   const parts = [];
   const btn = (kind, id, label, x, y, w, h) => parts.push(`<button type="button" class="lb-hit" data-hit="${kind}" data-id="${esc(id||"")}" aria-label="${esc(label)}" style="left:${X(x)};top:${Y(y)};width:${X(w)};height:${Y(h)}"></button>`);
   const bub = (text, tone, x, y) => parts.push(`<span class="lb-bub lb-${tone}" style="left:${X(x)};top:${Y(y)}">${esc(text)}</span>`);
   const tag = (text, x, y, cls) => parts.push(`<span class="lb-tagp ${cls||""}" style="left:${X(x)};top:${Y(y)}">${esc(text)}</span>`);
-  // wall items
-  const wins = g.L.filter(l => l.jenis==="Menang").length;
-  btn("piala", "", "Rak piala, "+wins+" piala", 80, 10, 44, 38);
-  tag("Rak piala ("+wins+")", 102, 50, "gold");
-  tag("KANTOR LOMBA", 150, 7, "sign");
-  // lomba desks
-  g.desks.forEach((l,i) => {
+  if(F.k==="lomba"){ btn("piala", "", "Rak piala, "+g.wins+" piala", 80, 10, 44, 38); tag("Rak piala ("+g.wins+")", 102, 1, "gold"); }
+  else { tag("Papan tugas ("+g.active.length+")", 102, 0, "blue"); }
+  tag(F.sign, 150, 7, "sign");
+  const addLabel = F.k==="lomba" ? "Meja kosong, tambah lomba baru" : "Meja kosong, tambah karyawan baru";
+  g.desks.forEach((w,i) => {
     const x = 4 + (i%3)*64, y = g.yA + Math.floor(i/3)*g.cellH;
-    if(l){ const [t,tone] = bubbleFor(l); bub(t, tone, x+32, y-1); tag(nick(l), x+32, y+33); btn("lomba", l.id, l.nama+", "+t, x+6, y, 52, 44); }
-    else { tag("Meja kosong", x+32, y+33, "soft"); btn("add", "", "Meja kosong, tambah lomba baru", x+6, y+8, 52, 36); }
+    if(w){ bub(w.bubble, w.tone, x+32, y-1); tag(w.label, x+32, y+33); btn(w.ref, w.id, w.name+", "+w.bubble, x+6, y, 52, 44); }
+    else { tag("Meja kosong", x+32, y+33, "soft"); btn("add", "", addLabel, x+6, y+8, 52, 36); }
   });
-  // team row
-  const T = tasks();
-  ["penulis","editor","reviewer","bos"].forEach((t,i) => {
-    const x = 4 + i*48, y = g.yB;
-    const n = T.filter(k => k.tahap===t).length;
-    bub(t==="bos" ? (n ? n+" kartu masuk" : "Laporan") : (n ? n+" kartu" : "Santai"), n ? "warn" : "info", x+24, y-1);
-    tag(TAHAP_NAMA[t], x+24, y+33, t==="bos" ? "gold" : "");
-    btn("meja", t, "Meja "+TAHAP_NAMA[t]+", "+n+" kartu", x+4, y, 40, 44);
-  });
-  // lounge
-  g.done.forEach((l,i) => {
-    const s = g.loungeSeats[i]; const [t,tone] = bubbleFor(l);
-    tag(nick(l), s.x+6, s.y+(s.kind==="bean" ? 11 : 12), l.jenis==="Menang" ? "gold" : "");
-    btn("lomba", l.id, l.nama+", "+t, s.x-2, s.y-14, 16, 28);
+  if(g.team){
+    const T = tasks();
+    ["penulis","editor","reviewer","bos"].forEach((t,i) => {
+      const x = 4 + i*48, y = g.yB;
+      const n = T.filter(k => k.tahap===t).length;
+      bub(t==="bos" ? (n ? n+" kartu masuk" : "Laporan") : (n ? n+" kartu" : "Santai"), n ? "warn" : "info", x+24, y-1);
+      tag(TAHAP_NAMA[t], x+24, y+33, t==="bos" ? "gold" : "");
+      btn("meja", t, "Meja "+TAHAP_NAMA[t]+", "+n+" kartu", x+4, y, 40, 44);
+    });
+  }
+  g.done.forEach((w,i) => {
+    const s = g.loungeSeats[i];
+    tag(w.label, s.x+6, s.y+(s.kind==="bean" ? 11 : 12), w.win ? "gold" : "");
+    btn(w.ref, w.id, w.name+", "+w.bubble, s.x-2, s.y-14, 16, 28);
   });
   if(g.done.length) bub("Coffee break", "info", 60, g.yC+4);
   const cabs = certs().length;
   btn("lemari", "", "Lemari Sertifikat, "+cabs+" file", 134, g.yC+2, 40, 44);
   tag("Lemari Sertifikat ("+cabs+")", 154, g.yC+48, "blue");
   return `<div class="lb-office" style="aspect-ratio:${OW}/${g.H}"><canvas class="lb-canvas" width="${OW}" height="${g.H}" aria-hidden="true"></canvas>${parts.join("")}</div>`;
+}
+function liftHTML(){
+  return `<div class="lb-lift" role="group" aria-label="Pindah kantor">${FLOORS.map((f,i) => `<button type="button" data-floor="${f.k}" aria-pressed="${floor===f.k}"><b>${i+1}</b>${esc(f.nama)}</button>`).join("")}</div>`;
 }
 
 /* drawing */
@@ -206,8 +280,9 @@ function drawOffice(c, g, t){
     const off = (r*37)%90; for(let x=off; x<OW; x+=90) R(x,y,1,7,PAL.seam);
   }
   // wall
-  R(0,0,OW,46,PAL.wall); R(0,0,OW,4,PAL.wallTop); R(0,40,OW,4,PAL.trim); R(0,44,OW,2,PAL.base);
-  for(let x=0; x<OW; x+=12) R(x,4,1,36,"#F0E5F3");
+  const F = g.F;
+  R(0,0,OW,46,F.wall); R(0,0,OW,4,PAL.wallTop); R(0,40,OW,4,PAL.trim); R(0,44,OW,2,PAL.base);
+  for(let x=0; x<OW; x+=12) R(x,4,1,36,F.stripe);
   // windows
   const win = (x,y,w,h) => {
     R(x-2,y-2,w+4,h+4,PAL.white); R(x-2,y+h+2,w+4,2,PAL.trim);
@@ -230,17 +305,25 @@ function drawOffice(c, g, t){
       let bx = x+2; let k = s*3; while(bx < x+w-4){ const bw = 2+((k*5)%2), bh = sh-1-((k*3)%3); R(bx,sy+sh-bh,bw,bh,books[k%books.length]); bx += bw+ ((k%4)===3 ? 2 : 0); k++; } }
   };
   shelf(48,12,26,36);
+  if(F.k==="lomba"){
   // trophy shelf
   R(80,14,44,34,PAL.woodDark); R(81,15,42,32,"#FFF7DC"); R(81,30,42,2,PAL.woodDark); R(81,45,42,2,PAL.woodDark);
-  const wins = g.L.filter(l => l.jenis==="Menang").length;
+  const wins = g.wins;
   for(let i=0;i<Math.min(wins,8);i++){
     const tx = 85 + (i%4)*10, ty = i<4 ? 21 : 36, sh = (t+i*5)%40<2;
     R(tx,ty,6,4,PAL.gold); R(tx-1,ty,1,2,PAL.gold); R(tx+6,ty,1,2,PAL.gold); R(tx+2,ty+4,2,2,PAL.goldDeep); R(tx+1,ty+6,4,2,PAL.goldDeep);
     if(sh) R(tx+1,ty+1,1,1,"#FFFFFF");
   }
   if(!wins){ R(98,24,8,1,PAL.trim); }
+  } else {
+    // cork board with pinned notes, one per active worker
+    R(80,10,44,30,PAL.woodDark); R(82,12,40,26,"#E8C9A4");
+    for(let y2=14; y2<36; y2+=3) for(let x2=84+(y2%2); x2<120; x2+=5) R(x2,y2,1,1,"#D9B48A");
+    const notes = ["#FFF7DC","#FDE8EF","#EAF4FC","#E3F4EA","#EFE8FB"];
+    g.active.slice(0,8).forEach((w,i) => { const nx = 85 + (i%4)*9, ny = i<4 ? 14 : 25; R(nx,ny,7,8,notes[i%notes.length]); R(nx+1,ny+3,5,1,PAL.trim); R(nx+1,ny+5,4,1,PAL.trim); R(nx+3,ny,1,1,w.near ? PAL.pinkInk : PAL.blueDeep); });
+  }
   // sign plaque and clock
-  R(128,3,44,9,PAL.pink); R(128,12,44,1,PAL.pinkDeep);
+  R(124,3,52,9,F.plaque); R(124,12,52,1,F.plaqueDeep);
   R(140,18,12,12,PAL.white); R(141,17,10,1,PAL.white); R(141,30,10,1,PAL.white); R(139,19,1,10,PAL.white); R(152,19,1,10,PAL.white);
   const now = new Date(); const hr = now.getHours()%12, mn = now.getMinutes();
   R(146,23,1,1,PAL.ink);
@@ -254,7 +337,7 @@ function drawOffice(c, g, t){
     deskUnit(c, R, x+10, y, l, i, t, night);
   });
   // team
-  ["penulis","editor","reviewer","bos"].forEach((k,i) => {
+  if(g.team) ["penulis","editor","reviewer","bos"].forEach((k,i) => {
     const x = 4 + i*48, y = g.yB;
     if(k==="bos"){ R(x+2,y+16,44,24,"#FDE8EF"); R(x+4,y+18,40,20,"#FBD7E3"); for(let j=0;j<5;j++) R(x+6+j*8,y+27,4,2,"#FDE8EF"); }
     teamUnit(c, R, x+6, y, k, i, t, night);
@@ -266,7 +349,7 @@ function drawOffice(c, g, t){
   R(4,sy-6,60,10,PAL.lavDeep); R(5,sy-5,58,8,PAL.lav);
   // lomba workers that are done sit in the lounge
   g.done.forEach((l,i) => { const s = g.loungeSeats[i]; if(s.kind==="arm"){ R(s.x-4,s.y-6,20,10,PAL.mintDeep); R(s.x-3,s.y-5,18,8,PAL.mint); } });
-  g.done.forEach((l,i) => { const s = g.loungeSeats[i]; person(c, R, s.x, s.y-12, hashN(l.id), t, {mug: l.jenis!=="Menang", crown: l.jenis==="Menang", idle:i}); });
+  g.done.forEach((w,i) => { const s = g.loungeSeats[i]; person(c, R, s.x, s.y-12, hashN(w.id), t, {mug: !w.win, crown: w.win, idle:i}); });
   R(4,sy+3,60,8,PAL.lavDeep); R(5,sy+4,58,5,PAL.lav); R(4,sy-2,4,13,PAL.lavDeep); R(60,sy-2,4,13,PAL.lavDeep);
   g.done.forEach((l,i) => { const s = g.loungeSeats[i]; if(s.kind==="arm"){ R(s.x-5,s.y+3,22,7,PAL.mintDeep); R(s.x-4,s.y+4,20,4,PAL.mint); } if(s.kind==="bean"){ R(s.x-3,s.y+2,18,8,PAL.pinkDeep); R(s.x-2,s.y+3,16,5,PAL.pink); } });
   // coffee table with mugs and steam
@@ -340,7 +423,7 @@ function desk(R, x, y, w, top, front, edge){ R(x,y,w,10,top); R(x,y,w,1,"#FFFFFF
 function deskUnit(c, R, x, y, l, i, t, night){
   // x is the desk area left; desk width 44
   chair(R, x+15, y+2, l ? PAL.chair : "#EFD9E1", l ? PAL.chairDark : "#E2C6D0");
-  const typing = l && (l.status==="Lagi dikerjakan" || l.status==="Persiapan");
+  const typing = l && l.typing;
   if(l) person(c, R, x+16, y-1, hashN(l.id), t, {});
   desk(R, x, y+18, 44, PAL.woodTop, PAL.wood, PAL.woodShade);
   laptop(c, R, x+15, y+12, t, !!l);
@@ -349,7 +432,7 @@ function deskUnit(c, R, x, y, l, i, t, night){
   lamp(R, x+3, y+20);
   // papers and a mug
   R(x+33,y+20,7,5,"#FFFFFF"); R(x+34,y+19,7,5,"#FDF3F6"); R(x+35,y+21,4,1,PAL.trim);
-  if(l && l.deadline && isOpen(l)){ const d = daysTo(l.deadline); if(d!==null && d>=0 && d<=7 && (RMO || t%8<5)) { R(x+40,y+12,3,6,"#FFE3EA"); R(x+41,y+13,1,3,PAL.pinkInk); R(x+41,y+17,1,1,PAL.pinkInk); } }
+  if(l && l.near && (RMO || t%8<5)){ R(x+40,y+12,3,6,"#FFE3EA"); R(x+41,y+13,1,3,PAL.pinkInk); R(x+41,y+17,1,1,PAL.pinkInk); }
   if(!l){ R(x+20,y+20,4,3,"#FFFFFF"); }
 }
 function teamUnit(c, R, x, y, k, i, t, night){
@@ -375,10 +458,21 @@ function counts(){
   return {ikut:L.length, menang:L.filter(l => l.jenis==="Menang").length, gagal:L.filter(l => l.jenis==="Tidak lolos").length, jalan:L.filter(l => l.jenis==="Masih jalan").length};
 }
 function statsHTML(){
+  if(floor!=="lomba"){ const W = workers(floor); const a = W.filter(w => w.active).length;
+    return `<div class="stats"><div class="stat"><b>${W.length}</b><span>Karyawan</span></div><div class="stat"><b>${a}</b><span>Lagi jalan</span></div><div class="stat"><b>${W.length-a}</b><span>Selesai</span></div></div>`; }
   const c = counts();
   return `<div class="lb-stats"><div class="stat"><b>${c.ikut}</b><span>Total ikut</span></div><div class="stat"><b>${c.menang}</b><span>Menang</span></div><div class="stat"><b>${c.gagal}</b><span>Tidak lolos</span></div><div class="stat"><b>${c.jalan}</b><span>Masih jalan</span></div></div>`;
 }
+function itemTableHTML(){
+  const W = workers(floor);
+  if(!W.length) return `<div class="empty">Belum ada karyawan di kantor ini. Tekan "Tambah karyawan".</div>`;
+  return `<div class="lb-tablewrap"><table class="lb-table" style="min-width:520px"><thead><tr><th>Nama</th><th>Status</th><th>Deadline</th><th>Catatan</th><th>Sertifikat</th></tr></thead><tbody>${
+    W.map(w => { const x = w.ref==="item" ? itemBy(w.id) : null; const n = col("certs").filter(c => c.itemId===w.id).length;
+      return `<tr data-open="${esc(w.id)}" data-ref="${w.ref}" tabindex="0"><td><b>${esc(w.name)}</b></td><td>${esc(x ? x.status : w.bubble)}</td><td>${x && x.deadline ? fmtTgl(x.deadline) : "-"}</td><td class="small">${esc(x ? short(x.catatan||"", 80) : "Dari menu Courses")}</td><td>${n ? n+" file" : "-"}</td></tr>`; }).join("")
+  }</tbody></table></div>`;
+}
 function tableHTML(){
+  if(floor!=="lomba") return itemTableHTML();
   const L = lombas();
   if(!L.length) return `<div class="empty">Belum ada lomba. Tekan "Tambah lomba".</div>`;
   const cc = id => col("certs").filter(c => c.lombaId===id).length;
@@ -401,17 +495,53 @@ function tasksHTML(){
 function render(){
   const v = $("view-lomba"); if(!v) return;
   seedOnce();
-  const sig = JSON.stringify([mode, D.mode, col("lomba"), col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId]), today()]);
+  const sig = JSON.stringify([mode, floor, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId]), today()]);
   const dot = $("lombaDot"); if(dot) dot.hidden = !col("lomba").some(nearDl);
   if(sig===lastSig) return; lastSig = sig;
   if(OFF){ cancelAnimationFrame(OFF.raf); OFF = null; }
-  const body = mode==="tabel" ? tableHTML() : mode==="tugas" ? tasksHTML() : `${officeHTML()}<p class="small muted">Klik karyawan untuk lihat detail lomba. Klik meja Penulis, Editor, Reviewer, atau Bos untuk lihat kartu tugasnya. Klik lemari untuk lihat semua sertifikat.</p>`;
-  v.innerHTML = `<div class="section-head"><div><div class="label">Lomba 2026-2027</div><h2>Kantor Lomba Azel</h2></div><button class="btn small" type="button" data-act="add">Tambah lomba</button></div>
+  const F = floorOf(floor), isL = F.k==="lomba";
+  const help = isL ? "Klik karyawan untuk lihat detail lomba. Klik meja Penulis, Editor, Reviewer, atau Bos untuk lihat kartu tugasnya. Klik lemari untuk lihat semua sertifikat."
+    : F.k==="kuliah" ? "Satu karyawan untuk tiap mata kuliah di menu Courses. Balonnya ikut tugas di To-do. Klik meja kosong untuk tambah karyawan lain."
+    : "Klik karyawan untuk lihat atau ubah detailnya. Klik meja kosong untuk tambah karyawan baru.";
+  const body = mode==="tabel" ? tableHTML() : mode==="tugas" ? tasksHTML() : `${officeHTML()}<p class="small muted">${help}</p>`;
+  v.innerHTML = `<div class="section-head"><div><div class="label">Gedung Azel · Lantai ${FLOORS.indexOf(F)+1}</div><h2>${esc(F.nama)}</h2></div><button class="btn small" type="button" data-act="add">${isL ? "Tambah lomba" : "Tambah karyawan"}</button></div>
+    ${liftHTML()}
     ${statsHTML()}
     <div class="segs" role="group" aria-label="Tampilan">${[["gedung","Gedung"],["tabel","Tabel"],["tugas","Tugas"]].map(([k,n]) => `<button type="button" data-mode="${k}" aria-pressed="${mode===k}">${n}</button>`).join("")}</div>
     ${body}
     <div class="btn-row"><button class="btn ghost" type="button" data-act="bos">Laporan Bos</button><button class="btn ghost" type="button" data-act="inbox">Kotak Masuk Bos</button><button class="btn ghost" type="button" data-act="lemari">Lemari Sertifikat</button></div>`;
   if(mode==="gedung") startOffice();
+}
+
+/* ---------- kantor workers (non-lomba floors) ---------- */
+const DEFKAT = {ukm:"Organisasi", karier:"Pelatihan", belajar:"Pelatihan", kuliah:"Lainnya", kandui:"Lainnya", cuan:"Lainnya"};
+function addHere(){ if(floor==="lomba") openLomba(null); else openItem(null); }
+function openItem(id){
+  const it = id ? itemBy(id) : null;
+  const x = Object.assign({nama:"", singkat:"", office:floor==="lomba" ? "karier" : floor, status:"Belum mulai", deadline:"", catatan:""}, it||{});
+  openP(it ? it.nama : "Karyawan baru di "+floorOf(x.office).nama, `
+    ${fld("itNama","Tugas atau kegiatan",`<input class="in" id="itNama" maxlength="120" value="${esc(x.nama)}" placeholder="Contoh: Update CV">`)}
+    ${fld("itSk","Nama singkat (muncul di papan nama)",`<input class="in" id="itSk" maxlength="12" value="${esc(x.singkat||"")}">`)}
+    <div class="grid2">${fld("itOf","Kantor",`<select id="itOf">${FLOORS.filter(f => f.k!=="lomba").map(f => `<option value="${f.k}"${f.k===x.office?" selected":""}>${esc(f.nama)}</option>`).join("")}</select>`)}${fld("itSt","Status",`<select id="itSt">${opt(KSTATUS,x.status)}</select>`)}</div>
+    ${fld("itDl","Deadline (boleh kosong)",`<input class="in" type="date" id="itDl" value="${esc(x.deadline||"")}">`)}
+    ${fld("itCt","Catatan",`<textarea id="itCt">${esc(x.catatan||"")}</textarea>`)}
+    <button class="btn" type="button" data-it="save" data-id="${esc(it?it.id:"")}">Simpan</button>
+    ${it ? `<h3>Sertifikat</h3><div id="lbCerts">${certListHTML(c => c.itemId===it.id)}</div>${uploadHTML(null, it.id, DEFKAT[x.office])}
+      <div><button class="linkbtn" type="button" data-it="del" data-id="${esc(it.id)}">Hapus karyawan ini</button></div>` : ""}`);
+}
+function saveItem(id){
+  const nama = $("itNama").value.trim(); if(!nama){ toast("Isi nama tugasnya dulu."); return; }
+  const old = id ? itemBy(id) : {};
+  put("kantor", Object.assign({}, old, {id: id || "k_"+newId(), nama, singkat:$("itSk").value.trim(), office:$("itOf").value, status:$("itSt").value, deadline:$("itDl").value, catatan:$("itCt").value.trim(), createdAt: old.createdAt || Date.now()}));
+  toast("Tersimpan."); closeP();
+}
+function openCourse(cid){
+  const c = (P.courseList ? P.courseList() : []).find(x => x.id===cid); if(!c) return;
+  const td = col("todos").filter(t => t.label===cid && !t.done).sort((a,b) => str(a.due).localeCompare(str(b.due)));
+  openP(c.name, `<p class="small"><b>Kode:</b> ${esc(c.code||"-")}${c.room ? " · <b>Ruang:</b> "+esc(c.room) : ""}${c.sks ? " · "+esc(c.sks)+" SKS" : ""}</p>
+    ${c.how ? `<p class="hint">${esc(c.how)}</p>` : ""}
+    <h3>Tugas yang belum selesai</h3>${td.length ? `<ul class="small">${td.map(t => `<li>${esc(t.title)}${t.due ? " ("+fmtTgl(str(t.due).slice(0,10))+")" : ""}</li>`).join("")}</ul>` : `<p class="small muted">Tidak ada tugas. Aman!</p>`}
+    <button class="btn" type="button" data-act="courses">Buka di menu Courses</button>`);
 }
 
 /* ---------- lomba form ---------- */
@@ -498,14 +628,14 @@ const kb = n => n > 1048576 ? (n/1048576).toFixed(1)+" MB" : Math.max(1,Math.rou
 function certListHTML(filter){
   const list = certs().filter(filter);
   if(!list.length) return `<p class="small muted">Belum ada sertifikat.</p>`;
-  return `<div class="lb-list">${list.map(c => { const l = c.lombaId ? lombaBy(c.lombaId) : null; return `<div class="lb-item"><div style="min-width:0"><div class="t">${esc(c.judul || c.file)}</div><div class="small muted">${esc(l ? l.nama : (c.kategori||"Lainnya"))} · ${esc(c.file)} · ${kb(c.size||0)}</div></div><div class="btn-row" style="flex:0 0 auto"><button class="btn small ghost" type="button" data-cert="view" data-id="${esc(c.id)}">Lihat</button><button class="btn small ghost" type="button" data-cert="dl" data-id="${esc(c.id)}">Unduh</button><button class="linkbtn" type="button" data-cert="del" data-id="${esc(c.id)}">Hapus</button></div></div>`; }).join("")}</div>`;
+  return `<div class="lb-list">${list.map(c => { const l = c.lombaId ? lombaBy(c.lombaId) : c.itemId ? itemBy(c.itemId) : null; return `<div class="lb-item"><div style="min-width:0"><div class="t">${esc(c.judul || c.file)}</div><div class="small muted">${esc(l ? (c.itemId ? (c.kategori||"Lainnya")+", "+l.nama : l.nama) : (c.kategori||"Lainnya"))} · ${esc(c.file)} · ${kb(c.size||0)}</div></div><div class="btn-row" style="flex:0 0 auto"><button class="btn small ghost" type="button" data-cert="view" data-id="${esc(c.id)}">Lihat</button><button class="btn small ghost" type="button" data-cert="dl" data-id="${esc(c.id)}">Unduh</button><button class="linkbtn" type="button" data-cert="del" data-id="${esc(c.id)}">Hapus</button></div></div>`; }).join("")}</div>`;
 }
-function uploadHTML(lombaId){
+function uploadHTML(lombaId, itemId, defKat){
   return `<div class="card" style="box-shadow:none">
-    ${lombaId ? "" : `<div class="grid2">${fld("ctKat","Jenis",`<select id="ctKat">${opt(KATEGORI.filter(k => k!=="Lomba"),"Organisasi")}</select>`)}${fld("ctJudul","Judul",`<input class="in" id="ctJudul" maxlength="120" placeholder="Contoh: Bendahara PKM Connect 2026">`)}</div>`}
+    ${lombaId ? "" : `<div class="grid2">${fld("ctKat","Jenis",`<select id="ctKat">${opt(KATEGORI.filter(k => k!=="Lomba"),defKat||"Organisasi")}</select>`)}${fld("ctJudul","Judul",`<input class="in" id="ctJudul" maxlength="120" placeholder="Contoh: Bendahara PKM Connect 2026">`)}</div>`}
     ${lombaId ? fld("ctJudul","Judul (boleh kosong)",`<input class="in" id="ctJudul" maxlength="120" placeholder="Contoh: Sertifikat Juara 2">`) : ""}
     <input type="file" id="ctFile" accept="application/pdf,image/*" hidden>
-    <button class="btn bluebtn" type="button" data-cert="pick" data-l="${esc(lombaId||"")}">Upload sertifikat (PDF atau gambar)</button>
+    <button class="btn bluebtn" type="button" data-cert="pick" data-l="${esc(lombaId||"")}" data-item="${esc(itemId||"")}">Upload sertifikat (PDF atau gambar)</button>
     <p class="small muted" id="ctMsg">Maksimal 9 MB. Gambar besar otomatis dikecilkan.</p></div>`;
 }
 function openLemari(){
@@ -515,23 +645,23 @@ function openLemari(){
     ${groups.map(g => `<h3>${g.k} (${g.list.length})</h3>${certListHTML(c => g.list.includes(c))}`).join("")}
     <h3>Tambah sertifikat</h3>${uploadHTML(null)}`);
 }
-let pendingLomba = null, busyUp = false;
+let pendingLomba = null, pendingItem = null, busyUp = false;
 async function onFile(input){
   const f = input.files && input.files[0]; input.value = ""; if(!f || busyUp) return;
   if(!/^(application\/pdf|image\/)/.test(f.type)){ toast("Pilih file PDF atau gambar."); return; }
   const msg = $("ctMsg"); busyUp = true; if(msg) msg.textContent = "Menyimpan "+f.name+"…";
   const judul = ($("ctJudul") && $("ctJudul").value.trim()) || f.name.replace(/\.[a-z0-9]+$/i,"");
-  const meta = pendingLomba ? {lombaId:pendingLomba, kategori:"Lomba", judul} : {lombaId:null, kategori:$("ctKat") ? $("ctKat").value : "Lainnya", judul};
+  const meta = pendingLomba ? {lombaId:pendingLomba, kategori:"Lomba", judul} : {lombaId:null, itemId:pendingItem || null, kategori:$("ctKat") ? $("ctKat").value : "Lainnya", judul};
   try{
     await saveCertFile(meta, f); toast("Sertifikat tersimpan.");
-    if(pendingLomba){ const box = $("lbCerts"); if(box) box.innerHTML = certListHTML(c => c.lombaId===pendingLomba); if($("ctJudul")) $("ctJudul").value = ""; if(msg) msg.textContent = "Tersimpan."; }
+    if(pendingLomba || pendingItem){ const pl = pendingLomba, pi = pendingItem; const box = $("lbCerts"); if(box) box.innerHTML = certListHTML(c => pl ? c.lombaId===pl : c.itemId===pi); if($("ctJudul")) $("ctJudul").value = ""; if(msg) msg.textContent = "Tersimpan."; }
     else openLemari();
   }catch(e){ console.warn(e); if(msg) msg.textContent = e.message==="big" ? "File terlalu besar (maksimal 9 MB)." : "Gagal menyimpan. Cek internet lalu coba lagi."; }
   busyUp = false;
 }
 async function certAction(kind, id, el){
   const c = col("certs").find(x => x.id===id); if(!c) return;
-  if(kind==="del"){ twoTap(el, "Tekan lagi untuk hapus", async () => { await removeCert(c); toast("Sertifikat dihapus."); const box = $("lbCerts"); if(box && c.lombaId) box.innerHTML = certListHTML(x => x.lombaId===c.lombaId && x.id!==c.id); else if(!c.lombaId) openLemari(); }); return; }
+  if(kind==="del"){ twoTap(el, "Tekan lagi untuk hapus", async () => { await removeCert(c); toast("Sertifikat dihapus."); const box = $("lbCerts"); if(box && c.lombaId) box.innerHTML = certListHTML(x => x.lombaId===c.lombaId && x.id!==c.id); else if(box && c.itemId) box.innerHTML = certListHTML(x => x.itemId===c.itemId && x.id!==c.id); else openLemari(); }); return; }
   let blob; try{ el.disabled = true; blob = await loadCertBlob(c); }catch(e){ toast(e.message==="offline" ? "Butuh internet untuk membuka file ini." : "File tidak ditemukan."); el.disabled = false; return; }
   el.disabled = false;
   const url = URL.createObjectURL(blob);
@@ -749,18 +879,21 @@ document.addEventListener("click", e => {
   const h = e.target.closest("[data-hit]");
   if(h && inView){
     const k = h.dataset.hit;
-    if(k==="lomba") openLomba(h.dataset.id); else if(k==="add") openLomba(null); else if(k==="lemari") openLemari(); else if(k==="meja") openDesk(h.dataset.id);
+    if(k==="lomba") openLomba(h.dataset.id); else if(k==="item") openItem(h.dataset.id); else if(k==="course") openCourse(h.dataset.id); else if(k==="add") addHere(); else if(k==="lemari") openLemari(); else if(k==="meja") openDesk(h.dataset.id);
     else if(k==="piala"){ const w = lombas().filter(l => l.jenis==="Menang"); openP("Rak Piala", w.length ? `<div class="lb-list">${w.map(l => `<button class="lb-item" type="button" data-openl="${esc(l.id)}"><div><div class="t">${esc(l.nama)}</div><div class="small muted">${esc(l.hasil||"")}</div></div><span class="tag" style="--cb:var(--yellow-soft);--cf:var(--yellow-ink)">${esc(l.tingkat||"")}</span></button>`).join("")}</div>` : `<div class="empty">Belum ada piala. Semangat!</div>`); }
     return;
   }
-  const row = e.target.closest("tr[data-open]"); if(row && inView){ openLomba(row.dataset.open); return; }
+  const row = e.target.closest("tr[data-open]"); if(row && inView){ const r = row.dataset.ref; if(r==="item") openItem(row.dataset.open); else if(r==="course") openCourse(row.dataset.open); else openLomba(row.dataset.open); return; }
   const el = e.target.closest("button"); if(!el) return;
   if(el.dataset.mode){ mode = el.dataset.mode; lastSig = ""; render(); return; }
   if(el.dataset.openl){ openLomba(el.dataset.openl); return; }
   if(el.dataset.task){ openTask(el.dataset.task); return; }
   if(el.dataset.lb==="save"){ saveLomba(el.dataset.id); return; }
   if(el.dataset.lb==="del"){ const id = el.dataset.id; twoTap(el, "Tekan lagi untuk hapus", () => { del("lomba", id); closeP(); toast("Lomba dihapus."); }); return; }
-  if(el.dataset.cert==="pick"){ pendingLomba = el.dataset.l || null; const f = $("ctFile"); if(f) f.click(); return; }
+  if(el.dataset.cert==="pick"){ pendingLomba = el.dataset.l || null; pendingItem = el.dataset.item || null; const f = $("ctFile"); if(f) f.click(); return; }
+  if(el.dataset.floor){ setFloor(el.dataset.floor); lastSig = ""; render(); return; }
+  if(el.dataset.it==="save"){ saveItem(el.dataset.id); return; }
+  if(el.dataset.it==="del"){ const id = el.dataset.id; twoTap(el, "Tekan lagi untuk hapus", () => { del("kantor", id); closeP(); toast("Karyawan dihapus."); }); return; }
   if(el.dataset.cert){ certAction(el.dataset.cert, el.dataset.id, el); return; }
   if(el.dataset.tk){ taskAction(el.dataset.tk, el); return; }
   if(el.dataset.bos==="write"){ bosWrite(); return; }
@@ -768,7 +901,8 @@ document.addEventListener("click", e => {
   if(el.dataset.bos==="apply"){ const u = inboxUpd[+el.dataset.i]; if(u){ applyUpd(u); $("ibOut").innerHTML = inboxOutHTML(""); toast("Diterapkan."); } return; }
   if(el.dataset.bos==="applyall"){ inboxUpd.forEach(applyUpd); $("ibOut").innerHTML = inboxOutHTML(""); toast("Semua diterapkan."); return; }
   switch(el.dataset.act){
-    case "add": openLomba(null); break;
+    case "add": addHere(); break;
+    case "courses": closeP(); P.show("courses"); break;
     case "newtask": newTask(el.dataset.l || null); break;
     case "bos": openBos(); break;
     case "inbox": openInbox(); break;
