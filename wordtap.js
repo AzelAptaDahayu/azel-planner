@@ -6,7 +6,7 @@
 const P = window.__plannerAPI; if(!P) return;
 const {$, esc, toast, byId} = P;
 const IE = () => window.__ielts || {};
-const ZONES = "#dailyRun, #pracRun, #ieltsRun, #learnRun, #view-ielts, #view-grammar, #view-writing, #mailPop .mp-b > span";
+const ZONES = "#dailyRun, #pracRun, #ieltsRun, #learnRun, #view-ielts, #view-grammar, #view-writing, #mailPop .mp-b > span, #vqBody";
 const SKIP = "button, a, input, textarea, select, label, summary, [contenteditable], .vid, .tw-sheet, #prSent, #pkSent, .prsent, .lbar, .tag";
 const cache = {}; try{ Object.assign(cache, JSON.parse(localStorage.getItem("azel-wordtap") || "{}")); }catch(e){}
 const saveCache = () => { try{ const k = Object.keys(cache); if(k.length > 400) k.slice(0, k.length - 400).forEach(x => delete cache[x]); localStorage.setItem("azel-wordtap", JSON.stringify(cache)); }catch(e){} };
@@ -78,12 +78,12 @@ function render(word, info, sentence, loading){
     <div id="twSent"></div>
     <div class="btn-row"><button class="btn ghost small" type="button" data-tw="hear" data-w="${esc(lemma)}">🔊</button>
       <button class="btn small" type="button" data-tw="add" data-w="${esc(lemma)}" ${saved ? "disabled" : ""}>${saved ? "✓ In My words" : "+ Add to My words"}</button>
-      <button class="btn ghost small" type="button" data-tw="sent">🇮🇩 Translate the sentence</button></div>`);
+      ${sentence && sentence.toLowerCase() !== word.toLowerCase() ? `<button class="btn ghost small" type="button" data-tw="sent">🇮🇩 Translate the sentence</button>` : ""}</div>`);
   const s = $("twSheet"); s._cur = {word, lemma, info, sentence};
 }
 async function lookup(hit){
-  const word = hit.word, key = word.toLowerCase(), sentence = sentenceOf(hit), ck = key + "|" + sentence.slice(0, 60);
-  highlight(hit.range);
+  const word = hit.word, key = word.toLowerCase(), sentence = hit.sentence || sentenceOf(hit), ck = key + "|" + sentence.slice(0, 60);
+  if(hit.range) highlight(hit.range);
   if(cache[ck]){ render(word, cache[ck], sentence); return; }
   const loc = local(word);
   if(loc && loc.academic){ render(word, loc, sentence); return; }   // from her own academic list: Indonesian is already there
@@ -136,6 +136,8 @@ document.addEventListener("click", e => {
     return;
   }
   if(e.target.closest("#twSheet")) return;
+  const lk = e.target.closest("[data-twlook]");   // a chip that asks for a word's meaning (e.g. review answers)
+  if(lk){ e.preventDefault(); lookup({word:lk.dataset.twlook, sentence:lk.dataset.twsent || lk.dataset.twlook}); return; }
   const zone = e.target.closest(ZONES);
   if(!zone || e.target.closest(SKIP)){ closeSheet(); return; }
   const sel = window.getSelection && String(window.getSelection()); if(sel && sel.trim().length > 1) return;   // she is selecting text
@@ -144,5 +146,5 @@ document.addEventListener("click", e => {
   lookup(hit);
 });
 document.addEventListener("keydown", e => { if(e.key === "Escape") closeSheet(); });
-window.__wordTap = {wordAt, lookup, closeSheet};
+window.__wordTap = {wordAt, lookup, closeSheet, lookupWord: (word, sentence) => lookup({word, sentence: sentence || word})};
 })();

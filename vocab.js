@@ -327,11 +327,25 @@ function answer(val){
   const inp = $("vqIn"); if(inp) inp.disabled = true;
   const fb = $("vqFb");
   if(fb) fb.innerHTML = `<div class="vq-fb ${ok ? "ok" : "no"}">${ok ? pick(["Correct!","Yes! Well done.","Perfect!","Nice one!"]) : "Not quite. The answer: <b>"+esc(q.ans.slice(0, q.t==="syn"||q.t==="ant" ? 3 : 1).join(" / "))+"</b>"}</div>
+    ${lookChips(q, w.word)}
     <button class="linkbtn small" type="button" data-vc="rv-card" data-w="${esc(w.word)}">See the word card</button>
     <div class="btn-row"><button class="btn" type="button" data-vc="rv-next">Next</button></div>`;
   sayWord(w.word);
 }
 const pick = a => a[Math.floor(Math.random()*a.length)];
+// after answering: every word in the question can be looked up (🇮🇩 meaning, word class) and added to My words
+function lookChips(q, word){
+  if(!window.__wordTap) return "";
+  const seen = new Set([norm(word)]), list = [];
+  [...arr(q.opts), ...(q.t === "syn" || q.t === "ant" ? arr(q.ans) : [])].forEach(o => { const k = norm(o); if(k && !seen.has(k) && /^[a-z][a-z' -]{1,30}$/i.test(String(o).trim())){ seen.add(k); list.push(String(o).trim()); } });
+  if(!list.length) return "";
+  const rel = q.t === "ant" ? "opposite" : q.t === "syn" ? "similar word" : "";
+  return `<div class="vq-look"><div class="small muted">👆 Tap a word to see its meaning or add it to My words:</div><div class="vchips">${list.map(o => {
+    const good = arr(q.ans).map(norm).includes(norm(o));
+    const ctx = good && rel ? `“${o}” is a ${rel} of “${word}”.` : o;
+    const mine = !!byId("vocab", "w_" + norm(o).replace(/[^a-z0-9]+/g, "-"));
+    return `<button class="vchip ${good ? "ok" : ""}" type="button" data-twlook="${esc(o)}" data-twsent="${esc(ctx)}">${mine ? "✓ " : ""}${esc(o)} 🔍</button>`; }).join("")}</div></div>`;
+}
 
 /* ---------- main view ---------- */
 let mounted = false, vp = null;
