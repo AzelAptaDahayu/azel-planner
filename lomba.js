@@ -73,8 +73,26 @@ function seedKantor(){
   if(!col("kantor").length) KSEED.forEach(([office,id,nama,singkat,status,catatan],i) => put("kantor", {id, office, nama, singkat, status, catatan, deadline:"", createdAt:Date.now()+i}));
   put("prefs", {id:"kantorSeed", at:Date.now()});
 }
+// one-time fixes to the seeded lomba data, only where Azel hasn't changed the field yet
+const FIX1 = [
+  ["l_asa", "tim", "Andalas Analytics (2 orang)", "Andalas Analytics: Azel + Affiza (Asaw), mentor Pak Yusrizal"],
+  ["l_asa", "penyelenggara", "", "ASA International Data Quest"],
+  ["l_geic", "tim", "", "Wibu Komisaris 1: Azel + Rani (esai KRIYA)"],
+  ["l_geic", "penyelenggara", "", "GenBI / Bank Indonesia"],
+  ["l_ideas", "tim", "Ketua tim", "Energizing Youth: Azel (ketua) + Rani + Asaw (paper SIGAP)"],
+  ["l_agmp", "penyelenggara", "", "BEM KM Fakultas Pertanian Universitas Andalas"],
+  ["l_agmp", "catatan", "", "Business Plan, tema Innovative Minds, Sustainable Business. Produk GULKOPOT. Acara 4 Des 2026 di Auditorium Universitas Andalas."],
+  ["l_apifa", "penyelenggara", "", "FMIPA IPB University"],
+  ["l_apifa", "catatan", "", "Karya: cerita bergambar anak tentang DBD."],
+  ["l_poster", "tim", "", "Azel + Rani, mentor Pak Yusrizal"]
+];
+function fixOnce(){
+  if(D.mode==="loading" || !D.loaded.lomba || !D.loaded.prefs || pref("lombaFix1") || !pref("lombaSeed")) return;
+  FIX1.forEach(([id,k,from,to]) => { const l = lombaBy(id); if(l && str(l[k]).trim()===from) put("lomba", Object.assign({}, lombaBy(id), {[k]:to})); });
+  put("prefs", {id:"lombaFix1", at:Date.now()});
+}
 function seedOnce(){
-  seedKantor();
+  seedKantor(); fixOnce();
   if(D.mode==="loading" || !D.loaded.lomba || !D.loaded.prefs) return;
   if(pref("lombaSeed")) return;
   if(!col("lomba").length) SEED.forEach(s => put("lomba", Object.assign({jenis:"Masih jalan", status:"Persiapan", deadline:"", tim:"", hasil:"", catatan:"", kriteria:"", penyelenggara:""}, s, {createdAt:Date.now()})));
