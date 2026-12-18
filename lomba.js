@@ -707,7 +707,9 @@ const NO_DASH = "Jangan pernah memakai tanda pisah panjang (em dash) atau en das
 const SYS_EDITOR = "Kamu Editor di Kantor Lomba Azel, mahasiswa Indonesia. Tugasmu merapikan ejaan (PUEBI/EYD), tanda baca, dan kalimat yang tidak efektif pada draf lomba. Jangan mengubah isi, data, atau gagasan. Jangan menambah informasi baru. Pertahankan bahasa aslinya (kalau draf berbahasa Inggris, rapikan dalam bahasa Inggris). Pertahankan susunan paragraf. "+NO_DASH+" Balas JSON saja: {\"teks\": \"draf yang sudah dirapikan\", \"perubahan\": [\"daftar singkat perubahan penting, maksimal 8, bahasa Indonesia sederhana\"]}";
 const SYS_REVIEWER = "Kamu Reviewer di Kantor Lomba Azel. Periksa draf lomba dengan tegas tapi sopan, memakai kriteria penilaian lomba yang diberikan. Selain itu, selalu cek pelajaran dari penilaian juri sebelumnya: (1) apakah ada prototype, mockup, atau contoh nyata solusinya, (2) apakah jelas pembedanya dengan solusi atau kompetitor yang sudah ada, (3) kalau ini esai, jangan ditulis seperti LKTI (tidak perlu bab metode yang kaku, lebih mengalir dan persuasif), (4) data dan sumber jelas, (5) sesuai tema dan aturan lomba. Tulis dalam bahasa Indonesia sederhana. "+NO_DASH+" Balas JSON saja: {\"ringkas\": \"1-2 kalimat penilaian umum\", \"kuat\": [\"hal yang sudah bagus\"], \"perbaiki\": [{\"bagian\": \"bagian draf\", \"masalah\": \"apa masalahnya\", \"saran\": \"cara memperbaikinya\"}], \"siap\": true atau false}";
 const SYS_BOS = "Kamu Bos di Kantor Lomba Azel. Baca data semua lomba dan kartu tugas, lalu tulis laporan singkat untuk Azel dalam bahasa Indonesia sederhana dan hangat. "+NO_DASH+" Balas JSON saja: {\"ringkas\": \"2-3 kalimat\", \"selesai\": [\"...\"], \"deadlineDekat\": [\"...\"], \"macet\": [\"...\"], \"langkah\": [\"maksimal 3 langkah berikutnya yang paling penting\"]}";
-const SYS_INBOX = "Kamu Bos di Kantor Lomba Azel. Azel menempelkan ringkasan dari chat lain. Cocokkan isinya dengan daftar lomba yang ada (pakai id-nya), lalu usulkan perubahan data. Hanya usulkan perubahan yang jelas disebut di ringkasan. Nilai status harus salah satu dari: "+STATUS.join(", ")+". Nilai jenis harus salah satu dari: "+JENIS.join(", ")+". Deadline pakai format YYYY-MM-DD. Kalau ringkasan menyebut lomba baru yang belum ada di daftar, pakai id \"baru\" dan isi nama serta tingkat. "+NO_DASH+" Balas JSON saja: {\"updates\": [{\"id\": \"...\", \"nama\": \"(hanya untuk lomba baru)\", \"tingkat\": \"(hanya untuk lomba baru)\", \"status\": \"(opsional)\", \"jenis\": \"(opsional)\", \"hasil\": \"(opsional)\", \"deadline\": \"(opsional)\", \"catatan\": \"(opsional, ditambahkan ke catatan)\", \"alasan\": \"kalimat dari ringkasan yang jadi dasar\"}], \"pesan\": \"1 kalimat untuk Azel\"}";
+const SYS_INBOX = "Kamu Bos di Kantor Lomba Azel. Azel menempelkan ringkasan dari chat lain. Cocokkan isinya dengan daftar lomba yang ada (pakai id-nya), lalu usulkan perubahan data. Hanya usulkan perubahan yang jelas disebut di ringkasan. Nilai status harus salah satu dari: "+STATUS.join(", ")+". Nilai jenis harus salah satu dari: "+JENIS.join(", ")+". Deadline pakai format YYYY-MM-DD. Kalau ringkasan menyebut lomba baru yang belum ada di daftar, pakai id \"baru\" dan isi nama serta tingkat. Selain itu, ambil semua tugas yang punya tanggal atau jadwal jelas (rekam, posting, kirim, rapat, pengumuman) menjadi daftar to-do. Ubah hari seperti 'besok' atau 'Senin' menjadi tanggal YYYY-MM-DD berdasarkan tanggal hari ini. Kalau satu tugas berulang di beberapa hari (misalnya posting Senin sampai Kamis), buat satu to-do per hari. Jam pakai format HH:MM 24 jam kalau disebut. Judul to-do singkat dan jelas, maksimal 60 huruf, bahasa Indonesia. "+NO_DASH+" Balas JSON saja: {\"updates\": [{\"id\": \"...\", \"nama\": \"(hanya untuk lomba baru)\", \"tingkat\": \"(hanya untuk lomba baru)\", \"status\": \"(opsional)\", \"jenis\": \"(opsional)\", \"hasil\": \"(opsional)\", \"deadline\": \"(opsional)\", \"catatan\": \"(opsional, ditambahkan ke catatan)\", \"alasan\": \"kalimat dari ringkasan yang jadi dasar\"}], \"todos\": [{\"judul\": \"...\", \"tanggal\": \"YYYY-MM-DD\", \"jam\": \"HH:MM atau kosong\", \"catatan\": \"detail singkat\"}], \"pesan\": \"1 kalimat untuk Azel\"}";
+
+const SYS_INBOX_K = "Kamu Bos di Gedung Azel. Azel menempelkan ringkasan atau pesan dari chat lain untuk satu kantor. Cocokkan isinya dengan daftar karyawan (tugas) kantor itu memakai id-nya, lalu usulkan perubahan. Status harus salah satu dari: "+KSTATUS.join(", ")+". Deadline pakai format YYYY-MM-DD. Kalau ada pekerjaan besar baru yang belum ada di daftar, pakai id \"baru\" dan isi nama (singkat, maksimal 40 huruf) dan singkat (maksimal 12 huruf). Jangan membuat karyawan baru untuk setiap langkah kecil, cukup untuk pekerjaan besarnya."+" Selain itu, ambil semua tugas yang punya tanggal atau jadwal jelas (rekam, posting, kirim, rapat, pengumuman) menjadi daftar to-do. Ubah hari seperti 'besok' atau 'Senin' menjadi tanggal YYYY-MM-DD berdasarkan tanggal hari ini. Kalau satu tugas berulang di beberapa hari (misalnya posting Senin sampai Kamis), buat satu to-do per hari. Jam pakai format HH:MM 24 jam kalau disebut. Judul to-do singkat dan jelas, maksimal 60 huruf, bahasa Indonesia. "+NO_DASH+" Balas JSON saja: {\"updates\": [{\"id\": \"...\", \"nama\": \"(untuk baru)\", \"singkat\": \"(untuk baru)\", \"status\": \"(opsional)\", \"deadline\": \"(opsional)\", \"catatan\": \"(opsional)\", \"alasan\": \"kalimat dasar\"}], \"todos\": [{\"judul\": \"...\", \"tanggal\": \"YYYY-MM-DD\", \"jam\": \"HH:MM atau kosong\", \"catatan\": \"detail singkat\"}], \"pesan\": \"1 kalimat untuk Azel\"}";
 
 /* ---------- task cards ---------- */
 function stepsHTML(t){
@@ -843,7 +845,9 @@ async function bosWrite(){
 }
 let inboxUpd = [];
 function openInbox(){
-  openP("Kotak Masuk Bos", `<p class="muted small">Selesai kerja di chat lomba lain? Minta ringkasan 3 baris di sana, lalu tempel di sini. Bos akan mencocokkan dengan lomba yang ada dan mengusulkan perubahan. Tidak ada yang berubah sebelum kamu tekan Terapkan.</p>
+  inboxUpd = [];
+  const F = floorOf(floor);
+  openP("Kotak Masuk Bos: "+F.nama, `<p class="muted small">${F.k==="lomba" ? "Selesai kerja di chat lomba lain? Minta ringkasan di sana, lalu tempel di sini." : "Tempel pesan atau ringkasan dari chat lain tentang "+esc(F.nama)+", misalnya jadwal rekam dan posting."} Bos akan memperbarui karyawan di kantor ini dan membuat To-do untuk tugas yang ada tanggalnya. Tidak ada yang berubah sebelum kamu tekan Terapkan. Pindah kantor dulu pakai tombol lantai kalau isinya untuk kantor lain.</p>
     ${fld("ibText","Ringkasan",`<textarea id="ibText" style="min-height:140px" placeholder="Contoh: Poster Statistik lolos ke tahap nasional, pengumuman final 20 Januari 2027."></textarea>`)}
     <button class="btn" type="button" data-bos="read">Kirim ke Bos</button>
     <div id="ibOut"></div>`);
@@ -852,17 +856,44 @@ const FIELDS = {status:"Status", jenis:"Hasil", hasil:"Keterangan hasil", deadli
 function inboxOutHTML(pesan){
   if(!inboxUpd.length) return `<p class="hint">${esc(pesan || "Bos tidak menemukan perubahan yang jelas.")}</p>`;
   return `${pesan ? `<p class="hint">${esc(pesan)}</p>` : ""}${inboxUpd.map((u,i) => {
+    const doneTag = u.done ? `<span class="tag" style="--cb:#E3F4EA;--cf:var(--good)">Sudah diterapkan</span>` : `<button class="btn small" type="button" data-bos="apply" data-i="${i}">Terapkan</button>`;
+    if(u.kind==="todo") return `<div class="lb-upd"><b>To-do baru: ${esc(u.judul)}</b><ul class="small"><li>${u.tanggal ? "Tanggal: <b>"+esc(fmtTgl(u.tanggal))+(u.jam ? " jam "+esc(u.jam) : "")+"</b>" : "Tanpa tanggal"}</li>${u.catatan ? `<li>${esc(u.catatan)}</li>` : ""}</ul>${doneTag}</div>`;
+    if(u.kind==="item"){ const it = u.id==="baru" ? null : itemBy(u.id);
+      const rows = ["status","deadline","catatan"].filter(k => u[k]).map(k => `<li>${FIELDS[k]}: ${it && it[k] && k!=="catatan" ? esc(it[k])+" → " : ""}<b>${esc(k==="deadline" ? fmtTgl(u[k]) : u[k])}</b></li>`).join("");
+      return `<div class="lb-upd"><b>${esc(it ? it.nama : "Karyawan baru: "+(u.nama||""))}</b><ul class="small">${rows || "<li>Tambah ke kantor ini</li>"}</ul>${u.alasan ? `<p class="small muted">"${esc(u.alasan)}"</p>` : ""}${doneTag}</div>`; }
     const l = u.id==="baru" ? null : lombaBy(u.id);
     const rows = Object.keys(FIELDS).filter(k => u[k]).map(k => `<li>${FIELDS[k]}: ${l && l[k] ? esc(l[k])+" → " : ""}<b>${esc(u[k])}</b></li>`).join("");
     return `<div class="lb-upd"><b>${esc(l ? l.nama : "Lomba baru: "+(u.nama||""))}</b><ul class="small">${rows || "<li>Tambah ke daftar</li>"}</ul>${u.alasan ? `<p class="small muted">"${esc(u.alasan)}"</p>` : ""}${u.done ? `<span class="tag" style="--cb:#E3F4EA;--cf:var(--good)">Sudah diterapkan</span>` : `<button class="btn small" type="button" data-bos="apply" data-i="${i}">Terapkan</button>`}</div>`;
   }).join("")}${inboxUpd.filter(u => !u.done).length > 1 ? `<button class="btn" type="button" data-bos="applyall">Terapkan semua</button>` : ""}`;
 }
+const DAYS_ID = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
+function parseTodos(r){
+  return arr(r.todos).filter(t => t && str(t.judul).trim()).slice(0,20).map(t => ({kind:"todo", judul:short(str(t.judul).trim(), 80), tanggal:/^\d{4}-\d{2}-\d{2}$/.test(str(t.tanggal)) ? t.tanggal : "", jam:/^\d{2}:\d{2}$/.test(str(t.jam)) ? t.jam : "", catatan:str(t.catatan).trim()}));
+}
+async function bosReadKantor(txt, out){
+  const F = floorOf(floor);
+  const list = items(F.k).map(x => ({id:x.id, nama:x.nama, status:x.status, deadline:x.deadline}));
+  const d = new Date(today()+"T00:00:00");
+  try{
+    const r = await askAI(SYS_INBOX_K, "Hari ini: "+DAYS_ID[d.getDay()]+", "+today()+"\nKantor: "+F.nama+"\nDaftar karyawan: "+JSON.stringify(list)+"\n\nPesan dari Azel:\n"+txt, 0.1);
+    inboxUpd = arr(r.updates).filter(u => u && (u.id==="baru" ? str(u.nama).trim() : itemBy(u.id))).map(u => {
+      const o = {kind:"item", id:str(u.id), alasan:str(u.alasan)};
+      if(u.id==="baru"){ o.nama = short(str(u.nama).trim(), 60); o.singkat = short(str(u.singkat).trim(), 12); }
+      if(KSTATUS.includes(u.status)) o.status = u.status;
+      if(/^\d{4}-\d{2}-\d{2}$/.test(str(u.deadline))) o.deadline = u.deadline;
+      if(str(u.catatan).trim()) o.catatan = str(u.catatan).trim();
+      return o;
+    }).concat(parseTodos(r));
+    out.innerHTML = inboxOutHTML(str(r.pesan));
+  }catch(e){ out.innerHTML = `<div class="notice">${esc(aiErr(e))}</div>${keyBtn(e)}`; }
+}
 async function bosRead(){
   const txt = $("ibText").value.trim(); if(!txt){ toast("Tempel ringkasannya dulu."); return; }
   const out = $("ibOut"); out.innerHTML = `<div class="hint">Bos sedang membaca…</div>`;
+  if(floor!=="lomba"){ await bosReadKantor(txt, out); return; }
   const list = col("lomba").map(l => ({id:l.id, nama:l.nama, status:l.status, jenis:l.jenis, hasil:l.hasil, deadline:l.deadline}));
   try{
-    const r = await askAI(SYS_INBOX, "Hari ini: "+today()+"\nDaftar lomba: "+JSON.stringify(list)+"\n\nRingkasan dari Azel:\n"+txt, 0.1);
+    const r = await askAI(SYS_INBOX, "Hari ini: "+DAYS_ID[new Date(today()+"T00:00:00").getDay()]+", "+today()+"\nDaftar lomba: "+JSON.stringify(list)+"\n\nRingkasan dari Azel:\n"+txt, 0.1);
     inboxUpd = arr(r.updates).filter(u => u && (u.id==="baru" ? str(u.nama).trim() : lombaBy(u.id))).map(u => {
       const o = {id:str(u.id), alasan:str(u.alasan)};
       if(u.id==="baru"){ o.nama = str(u.nama).trim(); o.tingkat = TINGKAT.includes(u.tingkat) ? u.tingkat : "Nasional"; }
@@ -872,12 +903,21 @@ async function bosRead(){
       if(/^\d{4}-\d{2}-\d{2}$/.test(str(u.deadline))) o.deadline = u.deadline;
       if(str(u.catatan).trim()) o.catatan = str(u.catatan).trim();
       return o;
-    });
+    }).concat(parseTodos(r));
     out.innerHTML = inboxOutHTML(str(r.pesan));
   }catch(e){ out.innerHTML = `<div class="notice">${esc(aiErr(e))}</div>${keyBtn(e)}`; }
 }
 function applyUpd(u){
   if(u.done) return;
+  if(u.kind==="todo"){
+    put("todos", {title:u.judul, label:"", desc:(u.catatan ? u.catatan+"\n" : "")+"Dari Kotak Masuk Bos, "+floorOf(floor).nama, due: u.tanggal ? u.tanggal+"T"+(u.jam||"23:59") : "", done:false, createdAt:Date.now()});
+    u.done = true; return;
+  }
+  if(u.kind==="item"){
+    if(u.id==="baru") put("kantor", {id:"k_"+newId(), office:floor, nama:u.nama, singkat:u.singkat||"", status:u.status||"Lagi dikerjakan", deadline:u.deadline||"", catatan:u.catatan||"", createdAt:Date.now()});
+    else { const it = itemBy(u.id); if(!it) return; const ch = {}; if(u.status) ch.status = u.status; if(u.deadline) ch.deadline = u.deadline; if(u.catatan) ch.catatan = (it.catatan ? it.catatan+"\n" : "")+fmtTgl(today())+": "+u.catatan; put("kantor", Object.assign({}, it, ch)); }
+    u.done = true; return;
+  }
   if(u.id==="baru"){
     put("lomba", {id:"l_"+newId(), nama:u.nama, tingkat:u.tingkat, tim:"", deadline:u.deadline||"", status:u.status||"Persiapan", jenis:u.jenis||"Masih jalan", hasil:u.hasil||"", catatan:u.catatan||"", kriteria:"", penyelenggara:"", createdAt:Date.now()});
   } else {
