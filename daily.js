@@ -278,16 +278,16 @@ function finishLearn(){
 }
 
 /* ---------- 3. speak with Pita: questions you answer WITH the word ---------- */
-const TOPICS = ["your city", "public transport", "online shopping", "tourism in West Sumatra", "university life", "the job market for young people", "climate change", "social media", "prices of food", "working while studying", "the internet in villages", "healthy lifestyles"];
+// common topics of the real IELTS Speaking test (British Council / IDP style), not tailored to her studies or job
+const TOPICS = ["hometowns", "homes and housing", "friends", "family", "hobbies", "music", "reading", "sports and exercise", "food and cooking", "shopping", "clothes and fashion", "weather and seasons", "holidays and travel", "transport", "mobile phones", "the internet", "social media", "films and TV", "art", "parks and nature", "the environment", "festivals and celebrations", "gifts", "neighbours", "children and education", "health", "advertising", "public places", "noise", "time management", "keeping in touch", "helping others", "learning new skills", "old buildings", "pets and animals", "photography"];
 function fallbackQ(e){
-  const t = pick(TOPICS), c = e.cols[0] || e.word;
-  const typ = e.types[0];
-  const q = typ === "verb" ? `What do you think about ${t}? Answer with the verb “${e.word}”, for example “${c}”.`
-    : typ === "adverb" ? `How has ${t} changed in the last few years? Use “${e.word}” to describe the change.`
-    : typ === "adjective" ? `Describe ${t} in Indonesia. Use “${e.word}”, for example “${c}”.`
-    : /conj|prep/.test(typ) ? `Compare ${t} now and ten years ago. Link your ideas with “${e.word}”.`
-    : `Talk about ${t}. Use the word “${e.word}”, for example “${c}”.`;
-  return {q, word:e.word};
+  const t = pick(TOPICS);
+  const q = pick([`Let's talk about ${t}. How has this changed in your country in recent years?`,
+    `Let's talk about ${t}. Why do you think it matters to people today?`,
+    `Let's talk about ${t}. Do you think young people and older people see it differently? Why?`,
+    `Let's talk about ${t}. How might it be different in the future?`,
+    `Let's talk about ${t}. What are the good and bad sides of it, in your opinion?`]);
+  return {q, word:e.word, part:3};
 }
 async function startSpeak(){
   const st = status(), need = Math.max(1, st.speakNeed - st.speak) || settings().speakN;
@@ -299,10 +299,17 @@ async function startSpeak(){
   let qs = targets.map(fallbackQ);
   try{
     if(IE().ai && IE().prefs && IE().prefs().key){
-      const r = await IE().ai(`You are Pita, a kind but strict IELTS speaking tutor for Azel, an Indonesian economics student (works at a surf resort in Mentawai, studies in Padang). Return only JSON.`,
-        [{text:`Write one short IELTS Speaking question (Part 1 or Part 3 style) for each word, so that the most natural answer USES that word. Topics can be economics, her city, tourism, technology, environment, education. Words: ${targets.map(e => `${e.word} (${e.types[0]}: ${e.cols.slice(0,2).join("; ")})`).join(" | ")}. JSON {"questions":[{"word": string, "q": "the question", "starter": "a short sentence starter that uses the word"}]}`}], {temp:0.8});
+      const tps = shuffle(TOPICS.slice()).slice(0, targets.length);
+      const r = await IE().ai(`You are Pita, an IELTS Speaking examiner and tutor. You ask questions exactly like the real IELTS Speaking test (British Council / IDP): Part 1 everyday personal questions and Part 3 general discussion questions about society. Return only JSON.`,
+        [{text:`For each word below, write ONE real-style IELTS Speaking question on the given everyday topic. Rules:
+- Sound exactly like a real IELTS examiner. Never ask about economics, business studies, her university, her job, resorts or any academic subject unless the topic itself is about that.
+- Do not put the target word in the question and do not tell her to use it.
+- Academic words (e.g. analysis, approximately, although, significant) fit best in Part 3 discussion questions ("Why do you think…?", "How has … changed…?", "Do you agree that…?"); simple everyday words can be Part 1.
+- A good band 8-9 answer should be able to use the word naturally.
+Words and topics: ${targets.map((e, k) => `${e.word} (${e.types[0]}: ${e.cols.slice(0,2).join("; ")}) → topic: ${tps[k]}`).join(" | ")}.
+JSON {"questions":[{"word": string, "part": 1 or 3, "q": "the question", "starter": "a short natural sentence starter for her answer that uses the word"}]}`}], {temp:0.8});
       const got = arr(r.questions).filter(x => x && x.q && x.word);
-      if(got.length) qs = targets.map(e => { const g = got.find(x => norm(x.word) === norm(e.word)); return g ? {q:String(g.q), word:e.word, starter:String(g.starter || "")} : fallbackQ(e); });
+      if(got.length) qs = targets.map(e => { const g = got.find(x => norm(x.word) === norm(e.word)); return g ? {q:String(g.q), word:e.word, part:+g.part || 0, starter:String(g.starter || "")} : fallbackQ(e); });
     }
   }catch(err){}
   if(!R || R.mode !== "speak") return;
@@ -312,7 +319,7 @@ function speakQ(){
   if(R.i >= R.qs.length){ finishSpeak(); return; }
   const q = R.qs[R.i], e = ENTRIES[q.word.toLowerCase()]; R.cur = q; R.e = e; R.tries = 0; R.peek = "";
   bar(R.i, R.qs.length);
-  $("dmQ").innerHTML = `<div class="lq"><div class="label">Question ${R.i + 1} of ${R.qs.length}</div><div class="dm-q">${esc(q.q)}</div>
+  $("dmQ").innerHTML = `<div class="lq"><div class="label">Question ${R.i + 1} of ${R.qs.length}${q.part ? ` · IELTS Part ${q.part}` : ""}</div><div class="dm-q">${esc(q.q)}</div>
     <div class="small muted">👆 Don't know a word? Tap it.</div>
     <div class="small">Must use: <span class="vchip dm-must">${esc(e.word)}</span> <span class="vid">🇮🇩 ${esc(e.ids[0])}</span></div>
     ${q.starter ? `<details class="small"><summary>Need a start?</summary>“${esc(q.starter)}”</details>` : ""}
