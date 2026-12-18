@@ -44,7 +44,9 @@ function formsRe(e){
 const settings = () => Object.assign({perDay:5, busyPerDay:2, speakN:3, times:["16:30","19:30","21:15"], lockChess:true, rotate:["grammar","writing","ielts"]}, byId("prefs","daily") || {});
 const saveSettings = p => put("prefs", Object.assign({}, byId("prefs","daily") || {}, p, {id:"daily"}));
 const logOf = d => byId("daily", d) || {id:d};
-const saveLog = (d, p) => put("daily", Object.assign({}, logOf(d), p, {id:d}));
+// v37: merge writes only. A full write before the "daily" docs had loaded used to wipe the day's progress on app open.
+const saveLog = (d, p) => P.patch ? P.patch("daily", d, p) : put("daily", Object.assign({}, logOf(d), p, {id:d}));
+const ready = () => D.mode === "local" || (D.mode === "db" && !!(D.loaded && D.loaded.daily && D.loaded.vocab && D.loaded.prefs));
 const ymd = P.ymd;
 function addDays(d, n){ const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return ymd(x); }
 function lessonOf(d){ const r = settings().rotate, n = Math.floor(new Date(d + "T12:00:00").getTime() / 864e5); return r[((n % r.length) + r.length) % r.length]; }
@@ -60,14 +62,15 @@ function todaysWords(){
   const have = arr(lg.newWords).map(w => ENTRIES[w.toLowerCase()]).filter(Boolean);
   const next = ORDER.filter(e => !isLearned(e) && !have.includes(e)).slice(0, n - have.length);
   const list = have.concat(next);
-  if(list.length) saveLog(d, {newWords: list.map(e => e.word)});
+  if(list.length && ready()) saveLog(d, {newWords: list.map(e => e.word)});
   return list;
 }
 function status(d){
   d = d || today();
   const lg = logOf(d), s = settings(), busy = !!lg.busy, kind = lessonOf(d);
   const words = d === today() ? todaysWords() : arr(lg.newWords).map(w => ENTRIES[w.toLowerCase()]).filter(Boolean);
-  const learned = !!lg.learned || (words.length === 0);
+  // also count words already in Vocab (learned today), so a lost "learned" flag can't undo her work
+  const learned = !!lg.learned || (words.length === 0) || (d === today() && words.every(isLearned));
   const seenToday = arr(D.cols.vocab).filter(w => w.seen === d).length, due = d === today() ? dueWords().length : 0;
   const review = !!lg.review || due === 0 || seenToday >= 8;
   const speakNeed = busy ? 1 : s.speakN, speak = Math.min(speakNeed, lg.speak || 0);
@@ -87,7 +90,7 @@ const academicLearned = () => ORDER.filter(isLearned).length;
 /* ---------- Today card + Vocab banner + Chess lock ---------- */
 function render(){
   const st = status(), d = today();
-  if(st.done && !st.lg.done) saveLog(d, {done:true});
+  if(st.done && !st.lg.done && ready()) saveLog(d, {done:true});
   const k = streak(), yMissed = !logOf(addDays(d, -1)).done && Object.keys(byId("daily", addDays(d, -2)) || {}).length > 0;
   const card = $("dailyCard");
   if(card){

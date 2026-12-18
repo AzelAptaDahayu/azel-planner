@@ -1250,6 +1250,16 @@ function put(col, obj){
   renderAll();
   return id;
 }
+// merge only the given fields into a doc (never wipes fields that this device hasn't loaded yet)
+function patch(col, id, fields){
+  const body = clone(fields); delete body.id; body.updatedAt = Date.now();
+  const arr = D.cols[col] || [], old = arr.find(x => x.id===id);
+  const rec = Object.assign({}, old || {}, body, {id});
+  D.cols[col] = old ? arr.map(x => x.id===id ? rec : x) : arr.concat([rec]);
+  if(D.mode==="db") wq(() => D.db.collection(col).doc(id).set(body, {merge:true})); else persist();
+  renderAll();
+  return id;
+}
 function del(col, id){
   D.cols[col] = D.cols[col].filter(x => x.id!==id);
   if(D.mode==="db") wq(() => D.db.collection(col).doc(id).delete()); else persist();
@@ -2415,7 +2425,7 @@ setInterval(() => {
   if(today()!==lastDay){ lastDay = today(); weekOff = 0; selDate = today(); renderAll(); renderAnchors(); renderStats(); }
 }, 5000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ renderAll(); paintTimer(); if(timer.mode==="focus") keepAwake(true); } });
-window.__plannerAPI = {$, esc, put, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
+window.__plannerAPI = {$, esc, put, patch, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
 if("serviceWorker" in navigator && location.protocol==="https:") window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline mode unavailable", e)); });
 })();
 </script>
