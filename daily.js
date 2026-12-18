@@ -280,7 +280,7 @@ async function startSpeak(){
 }
 function speakQ(){
   if(R.i >= R.qs.length){ finishSpeak(); return; }
-  const q = R.qs[R.i], e = ENTRIES[q.word.toLowerCase()]; R.cur = q; R.e = e; R.tries = 0;
+  const q = R.qs[R.i], e = ENTRIES[q.word.toLowerCase()]; R.cur = q; R.e = e; R.tries = 0; R.peek = "";
   bar(R.i, R.qs.length);
   $("dmQ").innerHTML = `<div class="lq"><div class="label">Question ${R.i + 1} of ${R.qs.length}</div><div class="dm-q">${esc(q.q)}</div>
     <div class="small muted">👆 Don't know a word? Tap it.</div>
@@ -315,7 +315,7 @@ async function judge(){
     fb.innerHTML = `<p class="lfb no">You didn't use <b>${esc(e.word)}</b> yet. Try again: ${esc(e.cols[0] || e.word)}…</p>`;
     say(`I didn't hear “${e.word}”. Say it again and use it.`, "strict"); return;
   }
-  let ok = true, html = `<p class="lfb ok">✓ You used <b>${esc(e.word)}</b>.</p>`, band9 = "";
+  let ok = true, html = `<p class="lfb ok">✓ You used <b>${esc(e.word)}</b>.</p>`, band9 = "", grHtml = "";
   try{
     if(IE().ai && IE().prefs && IE().prefs().key){
       fb.innerHTML = `<p class="small">Pita is checking your answer…</p>`; say("Checking your words and your grammar…", "thinking", "think");
@@ -329,14 +329,19 @@ JSON {"correct": true|false (is the target word used correctly?),
  "tip": "one short tip for a higher band", "tip_id": "the same tip in Bahasa Indonesia"}`}], {temp:0.3});
       ok = r.correct !== false; band9 = String(r.band9 || "").trim();
       const gr = arr(r.grammar).filter(g => g && g.wrong && g.right);
+      grHtml = gr.length ? `<div class="dm-sec"><b>Grammar fixes</b>${gr.map(g => `<div class="fix"><span class="o">${esc(g.wrong)}</span><span class="b">→ ${esc(g.right)}</span>${g.why_id ? `<span class="small muted">${esc(g.why_id)}</span>` : ""}</div>`).join("")}</div>` : "";
       html = `<p class="lfb ${ok ? "ok" : "no"}">${ok ? "✓ Good use of" : "Almost: check how you used"} <b>${esc(e.word)}</b>.${r.word_note ? ` <span class="small">${esc(String(r.word_note))}</span>` : ""}</p>
-        ${gr.length ? `<div class="dm-sec"><b>Grammar fixes</b>${gr.map(g => `<div class="fix"><span class="o">${esc(g.wrong)}</span><span class="b">→ ${esc(g.right)}</span>${g.why_id ? `<span class="small muted">${esc(g.why_id)}</span>` : ""}</div>`).join("")}</div>` : `<p class="small">✓ No grammar mistakes found.</p>`}
+        ${grHtml || `<p class="small">✓ No grammar mistakes found.</p>`}
         ${r.corrected ? `<details class="dm-sec"><summary><b>Your answer, corrected</b></summary><p class="small">${esc(String(r.corrected))}</p></details>` : ""}
         ${band9 ? `<div class="dm-sec dm-b9"><b>Band 9 answer</b><p>${esc(band9)}</p></div>` : ""}
         ${r.tip ? `<div class="small">💡 ${esc(String(r.tip))}</div>` : ""}${r.tip_id ? `<div class="vid">🇮🇩 ${esc(String(r.tip_id))}</div>` : ""}`;
     }
   }catch(err){ ok = true; }
   R.tries++;
+  // keep the band 9 answer and fixes so she can peek while trying again
+  R.peek = band9 ? `<details class="dm-sec dm-peek"><summary><b>👀 Peek at the band 9 answer</b> <span class="small muted">(try from memory first)</span></summary><p>${esc(band9)}</p>
+    <div class="btn-row"><button class="btn ghost small" type="button" data-dm="hear" data-t="${esc(band9)}">🔊 Hear it</button></div>
+    ${grHtml}</details>` : "";
   if(!ok && R.tries < 3){ fb.innerHTML = html + `<div class="btn-row"><button class="btn small" type="button" data-dm="retry">Say it again, better</button><button class="btn ghost small" type="button" data-dm="nextq">Next question</button></div>`; say("Read the band 9 answer, then try once more.", "asking"); return; }
   R.band9 = band9;
   if(band9 && window.__practice){
@@ -400,7 +405,7 @@ document.addEventListener("click", e => {
     case "qhint": { const w = R.cur.e.word, inp = $("dmIn"); inp.value = w.slice(0, Math.min(w.length - 1, (inp.value.length || 0) + 2)); inp.focus(); R.miss[w] = true; break; }
     case "mic": toggleRec(); break;
     case "judge": judge(); break;
-    case "retry": $("dmAns").value = ""; $("dmFb").innerHTML = ""; break;
+    case "retry": $("dmAns").value = ""; $("dmFb").innerHTML = R.peek || ""; say(R.peek ? "Try again from memory. You can peek if you get stuck." : "Try again. Use the word well.", "asking"); $("dmAns").focus(); break;
     case "nextq": R.i++; speakQ(); break;
     case "say9": sayBand9(); break;
     case "per": saveSettings({perDay:+el.dataset.v}); el.parentElement.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === el)); break;
