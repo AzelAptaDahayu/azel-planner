@@ -67,8 +67,9 @@ function start(opts){
 function finish(){
   R.finished = true; bar(1, 1);
   stopRec();
-  $("pkQ").innerHTML = `<div class="lend"><h2>Practised ✓</h2><p>${esc(R.doneText || "You used it, so now it stays.")}</p><div class="btn-row"><button class="btn" type="button" data-pk="close">Done</button></div></div>`;
-  say(pick(["That's how feedback becomes yours!", "Great work. Now it's in your head, not just on the screen.", "Perfect practice!"]), "love");
+  const sk = R.skipped || 0;
+  $("pkQ").innerHTML = `<div class="lend"><h2>Practised ✓</h2><p>${esc(R.doneText || "You used it, so now it stays.")}</p>${sk ? `<p class="small muted">You skipped ${sk} line${sk === 1 ? "" : "s"}. That's okay, try them next time.</p>` : ""}<div class="btn-row"><button class="btn" type="button" data-pk="close">Done</button></div></div>`;
+  say(sk ? "Done! Next time, try the ones you skipped." : pick(["That's how feedback becomes yours!", "Great work. Now it's in your head, not just on the screen.", "Perfect practice!"]), sk ? "happy" : "love");
 }
 
 /* ---------- speak / shadow ---------- */
@@ -126,7 +127,7 @@ function nextSpeak(){
 function pass(){
   if(R.passing) return; R.passing = true; stopRec();
   const st = R.st;
-  if(st.lv === 2 && R.peek){ R.plan.push(Object.assign({}, st)); }   // looked at the text: say it once more later
+  if(st.lv === 2 && R.peek && !st.back){ R.plan.push(Object.assign({}, st, {back:true})); }   // looked at the text: say it once more later (only once, so the session always ends)
   document.querySelectorAll("#pkSent .pw").forEach(el => { el.classList.add("ok"); el.classList.remove("gap"); el.textContent = wordsOf(st.text)[+el.dataset.w] || el.textContent; });
   say(pick(["Yes!", "Perfect!", "Clear!", "Lovely.", "Exactly."]), "happy");
   R.pos++; R.peek = false;
@@ -237,7 +238,7 @@ document.addEventListener("click", e => {
     case "close": close(); break;
     case "hear": { const st = R.st; hear(st ? st.text : "", () => { if(R && R.st === st && R.listen && (R.mode === "speak" || R.mode === "shadow")) R.listen(); }); break; }
     case "peek": R.peek = true; document.querySelectorAll("#pkSent .pw.gap").forEach(x => { x.classList.remove("gap"); x.textContent = wordsOf(R.st.text)[+x.dataset.w]; }); say("Read it, then say it.", "asking", "listen"); break;
-    case "skip": stopRec(); if(R.st && R.st.lv === 2) R.plan.push(Object.assign({}, R.st)); R.pos++; nextSpeak(); break;
+    case "skip": stopRec(); R.peek = false; R.skipped = (R.skipped || 0) + 1; R.pos++; nextSpeak(); break;   // skip really skips: nothing comes back
     case "hide": startTyping(); break;
     case "thint": R.hint[R.wi] = (R.hint[R.wi] || 0) + 1; drawType(); $("pkIn").focus(); break;
     case "ans": answer(el.dataset.v); break;
