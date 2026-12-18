@@ -99,7 +99,7 @@ css.textContent = `
 .lb-tagp.sign{background:transparent;box-shadow:none;color:#A8436A;font-family:var(--f-display);letter-spacing:.06em}
 .lb-zone{position:absolute;font-size:clamp(8px,2vw,10.5px);font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--pink-ink);pointer-events:none}
 .lb-legend{display:flex;flex-wrap:wrap;gap:6px}
-.lb-lift{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px;margin:0 -2px}
+.lb-lift{display:flex;flex-wrap:wrap;gap:6px}
 .lb-lift::-webkit-scrollbar{display:none}
 .lb-lift button{flex:0 0 auto;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px 6px 6px;font-weight:800;font-size:.84rem;color:var(--ink)}
 .lb-lift button b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);font-size:.75rem;color:var(--pink-ink)}
