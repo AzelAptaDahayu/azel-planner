@@ -174,12 +174,42 @@ function next(){
 }
 
 /* ---------- 1. learn the new words (strict: every word right before you go on) ---------- */
-function startLearn(more){
+/* progress is saved after every step (daily doc field "learnSave"), so an app update or closing the app never loses it */
+const entryOf = w => ENTRIES[String(w || "").toLowerCase()];
+function saveLearn(){
+  if(!R || R.mode !== "learn") return;
+  const q = R.phase === "quiz" ? R.queue.map(it => ({w:it.e.word, kind:it.kind, col:it.col || ""})) : null;
+  saveLog(today(), {learnSave:{more:!!R.more, words:R.words.map(e => e.word), phase:R.phase, i:R.i, queue:q, total:R.total || 0, okN:R.okN || 0, miss:R.miss || {}, at:Date.now()}});
+}
+function clearLearn(){ if(logOf(today()).learnSave) saveLog(today(), {learnSave:null}); }
+function startLearn(more, fresh){
+  const sv = logOf(today()).learnSave;
+  if(sv && !fresh && !!sv.more === !!more){
+    const words = (sv.words || []).map(entryOf).filter(Boolean);
+    if(words.length){
+      R = {mode:"learn", more:!!more, words, i:0, phase:"resume", sv};
+      shell("New academic words", `${words.length} word${words.length===1?"":"s"} · learn, then prove it`);
+      const where = sv.phase === "quiz" ? `Test: ${sv.okN} of ${sv.total} done` : `Word ${Math.min(sv.i + 1, words.length)} of ${words.length}`;
+      $("dmQ").innerHTML = `<div class="lend"><h2>Welcome back!</h2><p>You stopped here: <b>${esc(where)}</b>.</p><p class="small">${esc(words.map(e => e.word).join(", "))}</p>
+        <div class="btn-row"><button class="btn" type="button" data-dm="resume">▶ Continue</button><button class="btn ghost" type="button" data-dm="restart">↺ Start these words again</button></div></div>`;
+      say("I saved your place. Continue, or start again?", "happy");
+      return;
+    }
+  }
   let words = todaysWords();
   if(more || !words.length || logOf(today()).learned){ words = ORDER.filter(e => !isLearned(e)).slice(0, settings().perDay); if(!words.length){ toast("You've learned all 111. Keep reviewing!"); return; } }
+  if(fresh && sv && sv.words && sv.words.length && !!sv.more === !!more){ const again = sv.words.map(entryOf).filter(Boolean); if(again.length) words = again; }
   R = {mode:"learn", more, words, i:0, phase:"intro"};
   shell("New academic words", `${words.length} word${words.length===1?"":"s"} · learn, then prove it`);
-  introCard();
+  introCard(); saveLearn();
+}
+function resumeLearn(){
+  const sv = R.sv;
+  if(sv.phase === "quiz" && sv.queue && sv.queue.length){
+    R.phase = "quiz"; R.total = sv.total; R.okN = sv.okN; R.miss = sv.miss || {};
+    R.queue = sv.queue.map(x => ({e:entryOf(x.w), kind:x.kind, col:x.col || undefined})).filter(x => x.e);
+    say("Back to the test. Let's go!", "strict"); quizQ();
+  } else { R.phase = "intro"; R.i = Math.min(sv.i || 0, R.words.length - 1); introCard(); }
 }
 function introCard(){
   const e = R.words[R.i]; bar(R.i, R.words.length * 3);
@@ -218,7 +248,7 @@ function checkQ(){
   const it = R.cur, e = it.e, v = norm($("dmIn").value), want = norm(e.word);
   if(!v) return;
   if(v === want || v === "to " + want){
-    R.queue.shift(); R.okN++;
+    R.queue.shift(); R.okN++; saveLearn();
     $("dmFb").innerHTML = `<p class="lfb ok">✓ ${esc(e.word)}${it.kind === "col" ? ` · “${esc(it.col)}”` : ""}</p>`;
     say(R.tries ? "Yes! Now it sticks better." : pick(["Correct!", "Yes!", "Perfect.", "You got it."]), "happy");
     setTimeout(quizQ, 750); return;
@@ -227,7 +257,7 @@ function checkQ(){
   const inp = $("dmIn"); inp.classList.remove("shake"); void inp.offsetWidth; inp.classList.add("shake");
   if(R.tries >= 2){
     $("dmFb").innerHTML = `<p class="lfb no">It's <b>${esc(e.word)}</b>. Type it once now. It comes back later.</p>`;
-    R.queue.push(Object.assign({}, it)); say(`It's “${e.word}”. Type it, and you'll see it again at the end.`, "strict");
+    R.queue.push(Object.assign({}, it)); saveLearn(); say(`It's “${e.word}”. Type it, and you'll see it again at the end.`, "strict");
     inp.value = ""; inp.placeholder = e.word; R.tries = -99;   // next check of the right word moves on
     return;
   }
@@ -240,7 +270,7 @@ function finishLearn(){
     const id = wid(e.word), old = byId("vocab", id);
     if(!old) put("vocab", {id, word:e.word.toLowerCase(), card:cardFor(e), src:"academic", box:1, due:addDays(d, 1), right:1, wrong:R.miss[e.word] ? 1 : 0, addedAt:Date.now(), seen:d});
   });
-  if(!R.more) saveLog(d, {learned:true, newWords: R.words.map(e => e.word)});
+  if(!R.more) saveLog(d, {learned:true, newWords: R.words.map(e => e.word), learnSave:null}); else clearLearn();
   bar(1, 1);
   $("dmQ").innerHTML = `<div class="lend"><h2>${R.words.length} new words ✓</h2><p>${esc(R.words.map(e => e.word).join(", "))}</p><p class="small">They come back for review tomorrow. Now use them out loud with Pita, that's how they stay in your head.</p>
     <div class="btn-row"><button class="btn" type="button" data-dm="speak">🎤 Use them with Pita</button><button class="btn ghost" type="button" data-dm="close">Later</button></div></div>`;
@@ -402,7 +432,9 @@ document.addEventListener("click", e => {
     case "list": showList(); break;
     case "close": closeRun(); break;
     case "hear": hearText(el.dataset.t || ""); break;
-    case "introNext": R.i++; if(R.i < R.words.length) introCard(); else { buildQuiz(); quizQ(); say("Now the test. Type each word.", "strict"); } break;
+    case "introNext": R.i++; if(R.i < R.words.length) introCard(); else { buildQuiz(); quizQ(); say("Now the test. Type each word.", "strict"); } saveLearn(); break;
+    case "resume": resumeLearn(); break;
+    case "restart": startLearn(R.more, true); break;
     case "check": checkQ(); break;
     case "qhint": { const w = R.cur.e.word, inp = $("dmIn"); inp.value = w.slice(0, Math.min(w.length - 1, (inp.value.length || 0) + 2)); inp.focus(); R.miss[w] = true; break; }
     case "mic": toggleRec(); break;
