@@ -279,7 +279,7 @@ function finishLearn(){
 
 /* ---------- 3. speak with Pita: questions you answer WITH the word ---------- */
 // common topics of the real IELTS Speaking test (British Council / IDP style), not tailored to her studies or job
-const TOPICS = ["hometowns", "homes and housing", "friends", "family", "hobbies", "music", "reading", "sports and exercise", "food and cooking", "shopping", "clothes and fashion", "weather and seasons", "holidays and travel", "transport", "mobile phones", "the internet", "social media", "films and TV", "art", "parks and nature", "the environment", "festivals and celebrations", "gifts", "neighbours", "children and education", "health", "advertising", "public places", "noise", "time management", "keeping in touch", "helping others", "learning new skills", "old buildings", "pets and animals", "photography"];
+const TOPICS = ["hometowns", "homes and housing", "friends", "family", "hobbies", "music", "reading", "sports and exercise", "food and cooking", "shopping", "clothes and fashion", "weather and seasons", "holidays and travel", "transport", "mobile phones", "the internet", "social media", "films and TV", "art", "parks and nature", "the environment", "festivals and celebrations", "gifts", "neighbours", "children and education", "health", "advertising", "public places", "noise", "time management", "keeping in touch", "helping others", "learning new skills", "old buildings", "pets and animals", "photography", "tourism and tourists", "beaches and islands", "the sea and water sports", "outdoor activities", "work or studies", "your job or your subject", "a place you visited", "a skill you learned"];
 function fallbackQ(e){
   const t = pick(TOPICS);
   const q = pick([`Let's talk about ${t}. How has this changed in your country in recent years?`,
@@ -302,7 +302,7 @@ async function startSpeak(){
       const tps = shuffle(TOPICS.slice()).slice(0, targets.length);
       const r = await IE().ai(`You are Pita, an IELTS Speaking examiner and tutor. You ask questions exactly like the real IELTS Speaking test (British Council / IDP): Part 1 everyday personal questions and Part 3 general discussion questions about society. Return only JSON.`,
         [{text:`For each word below, write ONE real-style IELTS Speaking question on the given everyday topic. Rules:
-- Sound exactly like a real IELTS examiner. Never ask about economics, business studies, her university, her job, resorts or any academic subject unless the topic itself is about that.
+- Sound exactly like a real IELTS examiner. Questions about work or studies are fine in the real test's personal way (\"What do you study?\", \"Why did you choose it?\", \"Do you enjoy your work?\", \"What would you change about it?\"), and travel, tourism, beaches, islands and sports are normal IELTS topics. NEVER ask about the content of an academic subject (theories, formulas, how economists analyse markets): that is a university exam, not IELTS.
 - Do not put the target word in the question and do not tell her to use it.
 - Academic words (e.g. analysis, approximately, although, significant) fit best in Part 3 discussion questions ("Why do you think…?", "How has … changed…?", "Do you agree that…?"); simple everyday words can be Part 1.
 - A good band 8-9 answer should be able to use the word naturally.
