@@ -230,6 +230,8 @@ const whenOf = m => m === 0 ? "Now!" : MIN_LABEL(m).replace(" before", " to go")
 function pushItems(){
   const now = Date.now(), out = [];
   wanted().forEach(w => { const st = localTs(w.date, w.s); [...new Set(w.mins)].forEach(m => { const at = st - m * 6e4; if(at > now + 3e4) out.push({at, t:cuteOf(w, m) + w.title, b:m === 0 ? w.desc.split("\n")[0] : `${whenOf(m)} (${w.s})`, tag:w.k + "|" + m}); }); });
+  const tt = +lsGet("azel-push-testat", 0);
+  if(tt > now) out.push({at:tt, t:"⏱️ Pita timer test", b:"If you see this, scheduled reminders work! 🎀", tag:"timertest"});
   return out.sort((a, b) => a.at - b.at).slice(0, 2000);
 }
 function pushDirty(){
@@ -296,6 +298,15 @@ async function pushEnableDevice(){
 async function pushDisableDevice(){
   try{ const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if(sub){ try{ await papi("/unsub", {endpoint:sub.endpoint}); }catch(e){} await sub.unsubscribe(); } }catch(e){}
   lsSet(PUSH_DEV, null); toast("This device won't get Pita notifications anymore."); render(); refreshSheet();
+}
+async function pushTimerTest(){
+  const at = Math.ceil((Date.now() + 90e3) / 6e4) * 6e4;   // the next full minute at least 1.5 min away
+  lsSet("azel-push-testat", at);
+  await pushUpload(false);
+  if(pErr){ toast(pErr); return; }
+  const d = new Date(at), hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  pErr = ""; toast(`⏱️ Scheduled for ${hm}. Close Pita (or lock the phone) and wait. If nothing comes by ${hm}, tell Claude.`);
+  refreshSheet();
 }
 async function pushTest(){
   try{
@@ -386,7 +397,7 @@ function pushSection(){
     <p class="small">${p.pushCount || 0} notifications scheduled · updated ${ago(p.pushLast)}${pInfo && pInfo.cron === false ? `<br><span class="neg">Pita hasn't seen the server's every-minute timer yet (it checks in every 10 minutes). If this still shows after 15 minutes, check step 5 (Cron trigger). "Send a test" works without it.</span>` : pInfo && pInfo.cron ? `<br>Server timer: running ✓` : ""}</p>
     ${pErr ? `<p class="small neg">${esc(pErr)}</p>` : ""}
     <p class="small">This ${devName()}: <b>${devOn() ? "on ✓" : "off"}</b>${ios ? `<br><span class="neg">First add Pita to your Home Screen (Share → Add to Home Screen) and open it from that icon. iPad and iPhone only allow notifications there.</span>` : ""}</p>
-    <div class="btn-row">${devOn() ? `<button class="btn ghost small" type="button" data-rm="pdevoff">Turn off on this ${devName()}</button>` : `<button class="btn small" type="button" data-rm="pdev">📲 Turn on for this ${devName()}</button>`}<button class="btn ghost small" type="button" data-rm="ptest">Send a test</button><button class="btn ghost small" type="button" data-rm="pdisc">Disconnect server</button></div>
+    <div class="btn-row">${devOn() ? `<button class="btn ghost small" type="button" data-rm="pdevoff">Turn off on this ${devName()}</button>` : `<button class="btn small" type="button" data-rm="pdev">📲 Turn on for this ${devName()}</button>`}<button class="btn ghost small" type="button" data-rm="ptest">Send a test</button><button class="btn ghost small" type="button" data-rm="pttest">⏱️ Test the timer (2 min)</button><button class="btn ghost small" type="button" data-rm="pdisc">Disconnect server</button></div>
     <p class="small muted">Do this once on each device (phone and iPad). All devices share the same reminders.</p></div>`;
 }
 function gcalSection(){
@@ -433,6 +444,7 @@ document.addEventListener("click", e => {
   else if(a === "pdev") pushEnableDevice();
   else if(a === "pdevoff") pushDisableDevice();
   else if(a === "ptest") pushTest();
+  else if(a === "pttest") pushTimerTest();
   else if(a === "pdisc"){ P.twoTap ? P.twoTap(el, "Tap again to disconnect", () => { pushDisableDevice(); savePrefs({pushUrl:""}); lsSet(PUSH_UP, []); refreshSheet(); render(); }) : null; }
   else if(a === "min"){ const k = el.dataset.k, m = +el.dataset.m; let cur = arr(p[k]).slice(); cur = cur.includes(m) ? cur.filter(x => x !== m) : cur.concat(m); if(cur.length > 5){ toast("Up to 5 reminders. Remove one first."); return; } cur.sort((x, y) => y - x); savePrefs({[k]:cur}); el.classList.toggle("ok"); el.textContent = (cur.includes(m) ? "✓ " : "") + MIN_LABEL(m); }
   else if(a === "alday") el.classList.toggle("ok");
