@@ -1,6 +1,6 @@
 // Offline support: keeps the app itself on the device so it opens without internet.
 // Your planner data is kept offline separately by Firebase.
-const VERSION = "azel-planner-v45";
+const VERSION = "azel-planner-v46";
 const SHELL = [
   "./",
   "./index.html",
@@ -22,6 +22,7 @@ const SHELL = [
   "./practice.js",
   "./wordtap.js",
   "./reminders.js",
+  "./push-worker.js",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png"
@@ -78,6 +79,14 @@ self.addEventListener("fetch", event => {
 });
 
 // Tapping a Pita email notification brings the app back.
+// Pita push (reminders sent by the Cloudflare worker, see push-worker.js)
+self.addEventListener("push", event => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = {title: "Pita 🎀", body: event.data ? event.data.text() : ""}; }
+  event.waitUntil(self.registration.showNotification(d.title || "Pita 🎀", {
+    body: d.body || "", icon: "icon-192.png", badge: "icon-192.png", tag: d.tag || undefined, renotify: !!d.tag, silent: false, data: {url: d.url || "./"}
+  }));
+});
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   event.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(list => {

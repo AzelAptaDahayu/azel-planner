@@ -1,4 +1,6 @@
-/* Reminders (v41): phone & iPad alerts with sound, even when the app is closed.
+/* Reminders (v41, push v46): phone & iPad alerts with sound, even when the app is closed.
+   Stage 2 (recommended): Pita notifications through her own Cloudflare worker (push-worker.js, Web Push).
+   Stage 1 (optional): a Google calendar filled with the same reminders.
    How: Pita keeps her own Google calendar ("Pita 🎀 Reminders") filled with your to-dos, classes, events,
    lomba deadlines, the English mission and your own alarms. Each event carries pop-up reminders
    (e.g. 1 day, 30, 10 and 5 minutes before), so the Google Calendar app rings on every device.
@@ -211,16 +213,105 @@ function dirty(){
   for(const k in syn){ const at = +String(syn[k]).split("@")[1] || 0; if(at > now + 6e5 && !keys.has(k)) return true; }
   return false;
 }
-let debT = 0;
-function schedule(){ clearTimeout(debT); debT = setTimeout(() => { if(busy || !dirty()) return; if(tokOk()) sync(false); else render(); }, 4000); }
+/* ---------- Pita push (stage 2): our own little server on Cloudflare sends the reminders ---------- */
+const PUSH_UP = "azel-push-up", PUSH_DEV = "azel-push-dev";
+const lsGet = (k, d) => { try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } };
+const lsSet = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+const pushOn = () => { const p = prefs(); return !!(p.pushUrl && p.pushToken); };
+const devOn = () => !!lsGet(PUSH_DEV, null) && "Notification" in window && Notification.permission === "granted";
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const devName = () => /iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android phone" : "Laptop";
+const unb64u = s => { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); while(s.length % 4) s += "="; const bin = atob(s), out = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+const CUTE = {"📌":["Psst! ", "Hey Azel! ", "Don't forget! "], "📚":["Class soon! ", "Pack your bag! "], "🗓️":["Coming up: ", ""], "🏆":["Lomba alert! ", ""], "🗣️":["", ""], "⏰":["Ding ding! ", ""], "📖":["", ""], "🚶":["", ""]};
+const cuteOf = (w, m) => { const em = [...w.title][0] || "", list = CUTE[em] || [""]; return list[parseInt(hash(w.k + m), 36) % list.length] || ""; };
+const whenOf = m => m === 0 ? "Now!" : MIN_LABEL(m).replace(" before", " to go");
+// every single notification that should go out: [{at, t, b, tag}]
+function pushItems(){
+  const now = Date.now(), out = [];
+  wanted().forEach(w => { const st = localTs(w.date, w.s); [...new Set(w.mins)].forEach(m => { const at = st - m * 6e4; if(at > now + 3e4) out.push({at, t:cuteOf(w, m) + w.title, b:m === 0 ? w.desc.split("\n")[0] : `${whenOf(m)} (${w.s})`, tag:w.k + "|" + m}); }); });
+  return out.sort((a, b) => a.at - b.at).slice(0, 2000);
+}
+function pushDirty(){
+  if(!pushOn() || !loaded()) return false;
+  const up = new Set(lsGet(PUSH_UP, [])), now = Date.now(), cur = pushItems(), keys = new Set(cur.map(x => x.tag + "@" + x.at + "@" + hash(x.t + x.b)));
+  for(const k of keys) if(!up.has(k)) return true;
+  for(const k of up){ const at = +k.split("@")[1]; if(at > now + 6e4 && !keys.has(k)) return true; }
+  return false;
+}
+async function papi(path, data){
+  const p = prefs(), r = await fetch(p.pushUrl + path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(Object.assign({token:p.pushToken}, data || {}))});
+  let j = {}; try{ j = await r.json(); }catch(e){}
+  if(!r.ok || !j.ok){ const x = new Error(j.error || ("http " + r.status)); x.code = r.status; throw x; }
+  return j;
+}
+let pBusy = false, pErr = "", pInfo = null;
+async function pushUpload(loud){
+  if(pBusy || !pushOn()) return;
+  pBusy = true;
+  try{
+    const items = pushItems();
+    await papi("/queue", {items});
+    lsSet(PUSH_UP, items.map(x => x.tag + "@" + x.at + "@" + hash(x.t + x.b)));
+    savePrefs({pushLast:Date.now(), pushCount:items.length}); pErr = "";
+    if(loud) toast(`📲 ${items.length} Pita notifications are scheduled.`);
+  }catch(e){ pErr = e.message === "auth" ? "The server doesn't know this planner. Connect again in Settings." : "Couldn't reach Pita's server. It will try again."; if(loud) toast(pErr); }
+  pBusy = false; render();
+}
+function newToken(){ const b = crypto.getRandomValues(new Uint8Array(24)); return [...b].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function pushConnect(url){
+  url = str(url).trim().replace(/\/+$/, ""); if(!url){ toast("Paste your worker address first."); return false; }
+  if(!/^https?:\/\//.test(url)) url = "https://" + url;
+  const token = prefs().pushToken || newToken();
+  try{
+    const r = await fetch(url + "/setup", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({token})});
+    let j = {}; try{ j = await r.json(); }catch(e){}
+    if(!j.ok){ toast(j.error === "taken" ? "This server already belongs to another planner." : j.error === "no-kv" ? "The worker has no KV yet. Add the KV binding named KV (step 4)." : "That address didn't answer like Pita's server. Check it."); return false; }
+    savePrefs({pushUrl:url, pushToken:token}); pInfo = j; pErr = "";
+    toast("Connected to Pita's server 🎀 Now turn on this device.");
+    return true;
+  }catch(e){ toast("Couldn't reach that address. Check it (it ends with .workers.dev)."); return false; }
+}
+async function pushEnableDevice(){
+  if(!pushOn()){ toast("Connect the server first."); return; }
+  if(isIOS() && !standalone()){ toast("On iPad/iPhone: Share → Add to Home Screen, then open Pita from the new icon and tap this again."); return; }
+  if(!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)){ toast("This browser can't get notifications. Use Chrome on Android, or Pita from the Home Screen on iPad (iPadOS 16.4+)."); return; }
+  let perm = Notification.permission;
+  if(perm !== "granted"){ try{ perm = await Notification.requestPermission(); }catch(e){} }
+  if(perm !== "granted"){ toast("Notifications are blocked. Allow them for Pita in your device Settings, then try again."); return; }
+  try{
+    const s = await papi("/setup");
+    if(!(await navigator.serviceWorker.getRegistration())) await navigator.serviceWorker.register("sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if(sub && sub.options && sub.options.applicationServerKey){ const k = new Uint8Array(sub.options.applicationServerKey); const want = unb64u(s.pub); if(k.length !== want.length || k.some((v, i) => v !== want[i])){ await sub.unsubscribe(); sub = null; } }
+    if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:unb64u(s.pub)});
+    await papi("/sub", {sub:sub.toJSON(), dev:devName()});
+    lsSet(PUSH_DEV, {endpoint:sub.endpoint, at:Date.now()});
+    await pushUpload(false);
+    toast("📲 This " + devName() + " will get Pita's notifications. Tap \"Send a test\" to check.");
+  }catch(e){ toast("Couldn't turn on notifications here (" + esc(e.message || "error") + ")."); }
+  render(); refreshSheet();
+}
+async function pushDisableDevice(){
+  try{ const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if(sub){ try{ await papi("/unsub", {endpoint:sub.endpoint}); }catch(e){} await sub.unsubscribe(); } }catch(e){}
+  lsSet(PUSH_DEV, null); toast("This device won't get Pita notifications anymore."); render(); refreshSheet();
+}
+async function pushTest(){
+  try{ const j = await papi("/test"); const okN = (j.res || []).filter(r => r.status >= 200 && r.status < 300).length; toast(okN ? `Sent to ${okN} device${okN === 1 ? "" : "s"}. It should pop up in a few seconds 🎀` : "No device is turned on yet."); }
+  catch(e){ toast("Test failed: " + (e.message || "error")); }
+}
 
-/* ---------- Pita pops up herself while the app is open ---------- */
+let debT = 0;
+function schedule(){ clearTimeout(debT); debT = setTimeout(() => { if(pushDirty()) pushUpload(false); if(busy || !dirty()) return; if(tokOk()) sync(false); else render(); }, 4000); }
+
+/* ---------- Pita pops up herself while the app is open (not when this device already gets push) ---------- */
 const fired = (() => { try{ return JSON.parse(localStorage.getItem(FIRED) || "{}"); }catch(e){ return {}; } })();
 function saveFired(){ const cut = Date.now() - 3 * 864e5; Object.keys(fired).forEach(k => { if(fired[k] < cut) delete fired[k]; }); try{ localStorage.setItem(FIRED, JSON.stringify(fired)); }catch(e){} }
-const CUTE = {"📌":["Psst! ", "Hey Azel! ", "Don't forget! "], "📚":["Class soon! ", "Pack your bag! "], "🗓️":["Coming up: ", ""], "🏆":["Lomba alert! ", ""], "🗣️":["", ""], "⏰":["Ding ding! ", ""]};
 function tick(){
-  if(!prefs().on && !arr(prefs().alarms).length) return;
-  if(!loaded()) return;
+  const p = prefs();
+  if(!p.on && !pushOn() && !arr(p.alarms).length) return;
+  if(!loaded() || (pushOn() && devOn())) return;
   const now = Date.now();
   wanted(3 * 6e4).forEach(w => {
     const st = localTs(w.date, w.s);
@@ -228,10 +319,8 @@ function tick(){
       const at = st - m * 6e4, key = w.k + "|" + m;
       if(now >= at && now - at < 9e4 && !fired[key]){
         fired[key] = now; saveFired();
-        const em = w.title.slice(0, 2).trim(), pre = (CUTE[em] || [""])[Math.floor(Math.random() * 2)] || "";
-        const when = m === 0 ? "Now!" : MIN_LABEL(m).replace(" before", " to go");
-        if(window.__pitaPop) window.__pitaPop({title:pre + w.title, text:m === 0 ? w.desc.split("\n")[0] : `${when} (${w.s})`, mood:m <= 10 ? "surprised" : "happy", soft:m >= 1440, id:"rm_" + key});
-        try{ if(document.hidden && "Notification" in window && Notification.permission === "granted" && navigator.serviceWorker){ navigator.serviceWorker.getRegistration().then(r => { if(r && r.showNotification) r.showNotification(w.title, {body:when + " · " + w.s, icon:"icon-192.png", badge:"icon-192.png", tag:key}); }); } }catch(e){}
+        if(window.__pitaPop) window.__pitaPop({title:cuteOf(w, m) + w.title, text:m === 0 ? w.desc.split("\n")[0] : `${whenOf(m)} (${w.s})`, mood:m <= 10 ? "surprised" : "happy", soft:m >= 1440, id:"rm_" + key});
+        try{ if(document.hidden && "Notification" in window && Notification.permission === "granted" && navigator.serviceWorker){ navigator.serviceWorker.getRegistration().then(r => { if(r && r.showNotification) r.showNotification(w.title, {body:whenOf(m) + " · " + w.s, icon:"icon-192.png", badge:"icon-192.png", tag:key}); }); } }catch(e){}
       }
     });
   });
@@ -243,17 +332,20 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden){ tick
 function ago(t){ if(!t) return "never"; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; }
 function render(){
   const card = $("remindCard"); if(!card) return;
-  const p = prefs();
-  if(!p.on){
-    card.innerHTML = `<div class="rm-head"><span class="rm-ic">🔔</span><div><b>Reminders on your phone & iPad</b><div class="small muted">Sound + pop-up for to-dos (1 day, 30, 10, 5 min before), classes, your timetable, daily anchors, lomba deadlines, the English mission and your alarms, even when Pita is closed.</div></div></div>
+  const p = prefs(), po = pushOn();
+  if(!p.on && !po){
+    card.innerHTML = `<div class="rm-head"><span class="rm-ic">🔔</span><div><b>Reminders on your phone & iPad</b><div class="small muted">Pita pops up with a sound for to-dos (1 day, 30, 10, 5 min before), classes, your timetable, daily anchors, lomba deadlines, the English mission and your alarms, even when Pita is closed.</div></div></div>
       ${err ? `<p class="small neg">${esc(err)}</p>` : ""}
-      <div class="btn-row"><button class="btn" type="button" data-rm="connect">Turn on</button><button class="btn ghost" type="button" data-rm="settings">Settings & alarms</button></div>`;
+      <div class="btn-row"><button class="btn" type="button" data-rm="settings">Turn on</button></div>`;
     return;
   }
-  const d = dirty();
-  card.innerHTML = `<div class="rm-head"><span class="rm-ic">🔔</span><div><b>Reminders ${busy ? "updating…" : d ? "need an update" : "are on"}</b><div class="small muted">${p.count || 0} reminders · updated ${ago(p.last)}${d && !tokOk() ? " · new changes" : ""}</div></div></div>
-    ${err ? `<p class="small neg">${esc(err)}</p>` : ""}
-    <div class="btn-row">${d || !tokOk() ? `<button class="btn ${d ? "" : "ghost"}" type="button" data-rm="sync"${busy ? " disabled" : ""}>${d ? "🔔 Update reminders" : "Update now"}</button>` : `<button class="btn ghost" type="button" data-rm="sync"${busy ? " disabled" : ""}>Update now</button>`}<button class="btn ghost" type="button" data-rm="settings">Settings & alarms</button></div>`;
+  const lines = [];
+  if(po) lines.push(`📲 Pita notifications: ${p.pushCount || 0} scheduled · ${devOn() ? "this " + devName() + " ✓" : "<b>not on this " + devName() + " yet</b>"}`);
+  if(p.on){ const d = dirty(); lines.push(`📅 Google Calendar: ${p.count || 0} · ${busy ? "updating…" : d ? "needs an update" : "updated " + ago(p.last)}`); }
+  const d = p.on && dirty();
+  card.innerHTML = `<div class="rm-head"><span class="rm-ic">🔔</span><div><b>Reminders are on</b><div class="small muted">${lines.join("<br>")}</div></div></div>
+    ${err || pErr ? `<p class="small neg">${esc(pErr || err)}</p>` : ""}
+    <div class="btn-row">${po && !devOn() ? `<button class="btn" type="button" data-rm="pdev">📲 Turn on for this ${devName()}</button>` : ""}${d ? `<button class="btn ${po && !devOn() ? "ghost" : ""}" type="button" data-rm="sync"${busy ? " disabled" : ""}>📅 Update calendar</button>` : ""}<button class="btn ghost" type="button" data-rm="settings">Settings & alarms</button></div>`;
 }
 window.__remindRender = () => { render(); schedule(); };
 
@@ -268,11 +360,44 @@ function alarmRows(){
   return al.length ? al.map(a => `<div class="rm-al"><div><b>⏰ ${esc(a.time)}</b> ${esc(a.label || "Alarm")}<div class="small muted">${arr(a.days).length === 7 || !arr(a.days).length ? "Every day" : arr(a.days).map(i => DAYN[i]).join(", ")}${a.off ? " · off" : ""}</div></div>
     <div class="btn-row"><button class="btn ghost small" type="button" data-rm="altog" data-id="${esc(a.id)}">${a.off ? "Turn on" : "Turn off"}</button><button class="btn ghost small" type="button" data-rm="aldel" data-id="${esc(a.id)}">Delete</button></div></div>`).join("") : `<p class="small muted">No alarms yet.</p>`;
 }
-function openSettings(){
+let workerCode = "";
+const RAW = "https://raw.githubusercontent.com/AzelAptaDahayu/azel-planner/main/push-worker.js";
+function pushSection(){
   const p = prefs();
+  if(!pushOn()) return `<div class="rm-sec rm-push"><b>📲 Pita notifications</b> <span class="tag">recommended</span>
+    <p class="small">Pita's own notifications with sound, even when the app is closed. No other app needed. It uses a tiny free server on Cloudflare that you make once (about 15 minutes, easiest on a laptop):</p>
+    <ol class="small rm-steps">
+      <li>Make a free account at <b>dash.cloudflare.com</b> (no credit card).</li>
+      <li><b>Workers & Pages → Create → Create Worker</b>. Name it <b>pita-push</b> → <b>Deploy</b>.</li>
+      <li><b>Edit code</b> → delete everything → paste Pita's server code → <b>Deploy</b>.<br><button class="btn ghost small" type="button" data-rm="copycode">📋 Copy server code</button> <a class="linkbtn small" href="${RAW}" target="_blank" rel="noopener">or open it</a></li>
+      <li><b>Storage & Databases → KV → Create</b> a namespace named <b>pita</b>. Then open the worker → <b>Settings → Bindings → Add → KV namespace</b>: variable name <b>KV</b>, namespace <b>pita</b> → Save / Deploy.</li>
+      <li>Worker → <b>Settings → Trigger events → Add → Cron trigger</b> → every minute (<code>* * * * *</code>) → Add.</li>
+      <li>Copy the worker address (ends with <b>.workers.dev</b>) and paste it here:</li>
+    </ol>
+    <div class="rm-add"><input class="in" id="rmPushUrl" placeholder="https://pita-push.yourname.workers.dev" inputmode="url" autocomplete="off"><button class="btn" type="button" data-rm="pconnect">Connect</button></div></div>`;
+  const ios = isIOS() && !standalone();
+  return `<div class="rm-sec rm-push"><b>📲 Pita notifications</b> <span class="tag" style="--cb:#E3F4EA;--cf:var(--good)">connected</span>
+    <p class="small">${p.pushCount || 0} notifications scheduled · updated ${ago(p.pushLast)}${pInfo && pInfo.cron === false ? `<br><span class="neg">Pita hasn't seen the server's every-minute timer yet (it checks in every 10 minutes). If this still shows after 15 minutes, check step 5 (Cron trigger). "Send a test" works without it.</span>` : pInfo && pInfo.cron ? `<br>Server timer: running ✓` : ""}</p>
+    <p class="small">This ${devName()}: <b>${devOn() ? "on ✓" : "off"}</b>${ios ? `<br><span class="neg">First add Pita to your Home Screen (Share → Add to Home Screen) and open it from that icon. iPad and iPhone only allow notifications there.</span>` : ""}</p>
+    <div class="btn-row">${devOn() ? `<button class="btn ghost small" type="button" data-rm="pdevoff">Turn off on this ${devName()}</button>` : `<button class="btn small" type="button" data-rm="pdev">📲 Turn on for this ${devName()}</button>`}<button class="btn ghost small" type="button" data-rm="ptest">Send a test</button><button class="btn ghost small" type="button" data-rm="pdisc">Disconnect server</button></div>
+    <p class="small muted">Do this once on each device (phone and iPad). All devices share the same reminders.</p></div>`;
+}
+function gcalSection(){
+  const p = prefs();
+  return `<details class="rm-sec"${p.on ? " open" : ""}><summary><b>📅 Also put them in Google Calendar</b> <span class="small muted">(optional${p.on ? ", on" : ""})</span></summary>
+    <p class="small">Pita fills her own calendar <b>Pita 🎀 Reminders</b> in your Google account. Needs the Google Calendar app with notifications on. If Pita notifications are on too, you will get each reminder twice.</p>
+    <div class="btn-row">${p.on ? `<button class="btn ghost small" type="button" data-rm="sync">Update calendar now</button><button class="btn ghost small" type="button" data-rm="off">Turn Google Calendar off</button>` : `<button class="btn ghost small" type="button" data-rm="connect">Turn on Google Calendar</button>`}</div></details>`;
+}
+let sheetOpen = false;
+function refreshSheet(){ const el = $("rmPushSec"); if(el && sheetOpen) el.innerHTML = pushSection(); }
+function openSettings(){
+  const p = prefs(); sheetOpen = true;
+  if(pushOn()) papi("/setup").then(j => { pInfo = j; refreshSheet(); }).catch(() => {});
+  if(!workerCode) fetch("push-worker.js", {cache:"no-store"}).then(r => r.ok ? r.text() : "").then(t => { workerCode = t; }).catch(() => {});
   openP("🔔 Reminders", `
-    <div class="rm-sec"><b>How it works</b><p class="small">Pita makes her own calendar called <b>Pita 🎀 Reminders</b> in your Google account and fills it with reminders. Install the <b>Google Calendar</b> app on your phone and iPad, sign in with the same Google account, and allow its notifications (with sound). Then it rings even when Pita is closed. Pita can only change her own calendar, never your other calendars.</p></div>
-    <div class="rm-sec"><b>📌 To-dos with a time</b>${chips("todo")}<p class="small muted">Google allows up to 5 per reminder. To-dos without a time ring the evening before (19:00) and at <input class="in rm-time" type="time" id="rmNoTime" value="${esc(p.noTime)}"> on the day.</p></div>
+    <div id="rmPushSec">${pushSection()}</div>
+    <h3 class="rm-h">What should ring</h3>
+    <div class="rm-sec"><b>📌 To-dos with a time</b>${chips("todo")}<p class="small muted">Up to 5. To-dos without a time ring the evening before (19:00) and at <input class="in rm-time" type="time" id="rmNoTime" value="${esc(p.noTime)}"> on the day.</p></div>
     <div class="rm-sec"><b>📚 Classes</b> <span class="small muted">(next 14 days, moved and cancelled classes included)</span>${chips("cls")}</div>
     <div class="rm-sec"><b>🗓️ Your events</b>${chips("ev")}</div>
     <div class="rm-sec"><b>🌅 Daily anchors</b> <span class="small muted">(skipped once you tick it on Today)</span><div class="vchips">${ANC.map(([id, t, tm]) => `<button type="button" class="vchip ${(p.anc || {})[id] ? "ok" : ""}" data-rm="anc" data-id="${id}">${(p.anc || {})[id] ? "✓ " : ""}${tm} ${esc(t.replace(/^\S+\s/, "").split(/[.!]/)[0])}</button>`).join("")}</div></div>
@@ -283,7 +408,12 @@ function openSettings(){
       <div class="rm-add"><input class="in rm-time" type="time" id="rmAlT" value="05:00"><input class="in" id="rmAlL" placeholder="Label, e.g. Wake up 🌅" maxlength="60">
       <div class="vchips" id="rmAlD">${DAYN.map((n, i) => `<button type="button" class="vchip ok" data-rm="alday" data-d="${i}">${n}</button>`).join("")}</div>
       <button class="btn ghost" type="button" data-rm="aladd">+ Add alarm</button></div></div>
-    <div class="btn-row"><button class="btn" type="button" data-rm="save">Save & update</button>${p.on ? `<button class="btn ghost" type="button" data-rm="off">Turn reminders off</button>` : ""}</div>`);
+    ${gcalSection()}
+    <div class="btn-row"><button class="btn" type="button" data-rm="save">Save</button></div>`, () => { sheetOpen = false; });
+}
+function copyText(t){
+  if(navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+  return new Promise((res, rej) => { try{ const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); res(); }catch(e){ rej(e); } });
 }
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-rm]"); if(!el) return;
@@ -291,23 +421,29 @@ document.addEventListener("click", e => {
   if(a === "connect"){ if(!prefs().on) savePrefs({on:true}); connect(); }
   else if(a === "sync"){ if(tokOk()) sync(true); else connect(); }
   else if(a === "settings") openSettings();
-  else if(a === "min"){ const k = el.dataset.k, m = +el.dataset.m; let cur = arr(p[k]).slice(); cur = cur.includes(m) ? cur.filter(x => x !== m) : cur.concat(m); if(cur.length > 5){ toast("Google allows up to 5 reminders. Remove one first."); return; } cur.sort((x, y) => y - x); savePrefs({[k]:cur}); el.classList.toggle("ok"); el.textContent = (cur.includes(m) ? "✓ " : "") + MIN_LABEL(m); }
+  else if(a === "copycode"){ if(!workerCode){ toast("Still loading the code. Tap again in a second, or use \"open it\"."); return; } copyText(workerCode).then(() => toast("Server code copied 📋 Paste it in the Cloudflare editor.")).catch(() => toast("Couldn't copy. Use \"open it\" and copy from there.")); }
+  else if(a === "pconnect"){ el.disabled = true; pushConnect($("rmPushUrl").value).then(ok => { el.disabled = false; if(ok){ refreshSheet(); render(); pushUpload(false); } }); }
+  else if(a === "pdev") pushEnableDevice();
+  else if(a === "pdevoff") pushDisableDevice();
+  else if(a === "ptest") pushTest();
+  else if(a === "pdisc"){ P.twoTap ? P.twoTap(el, "Tap again to disconnect", () => { pushDisableDevice(); savePrefs({pushUrl:""}); lsSet(PUSH_UP, []); refreshSheet(); render(); }) : null; }
+  else if(a === "min"){ const k = el.dataset.k, m = +el.dataset.m; let cur = arr(p[k]).slice(); cur = cur.includes(m) ? cur.filter(x => x !== m) : cur.concat(m); if(cur.length > 5){ toast("Up to 5 reminders. Remove one first."); return; } cur.sort((x, y) => y - x); savePrefs({[k]:cur}); el.classList.toggle("ok"); el.textContent = (cur.includes(m) ? "✓ " : "") + MIN_LABEL(m); }
   else if(a === "alday") el.classList.toggle("ok");
   else if(a === "anc"){ const anc = Object.assign({}, DEF.anc, p.anc || {}); anc[el.dataset.id] = !anc[el.dataset.id]; savePrefs({anc}); const lbl = el.textContent.replace(/^✓ /, ""); el.classList.toggle("ok", anc[el.dataset.id]); el.textContent = (anc[el.dataset.id] ? "✓ " : "") + lbl; }
   else if(a === "blk"){ const k = el.dataset.k; let t = arr(p.blkTypes).slice(); t = t.includes(k) ? t.filter(x => x !== k) : t.concat(k); savePrefs({blkTypes:t}); el.classList.toggle("ok", t.includes(k)); el.textContent = (t.includes(k) ? "✓ " : "") + BLK[k][0] + " " + BLK[k][1]; }
   else if(a === "aladd"){
     const t = $("rmAlT").value, l = $("rmAlL").value.trim(), days = [...document.querySelectorAll("#rmAlD .vchip.ok")].map(b => +b.dataset.d);
     if(!t){ toast("Pick a time first."); return; } if(!days.length){ toast("Pick at least one day."); return; }
-    savePrefs({alarms:arr(p.alarms).concat({id:"al" + Date.now().toString(36), time:t, label:l, days})}); $("rmAlarms").innerHTML = alarmRows(); $("rmAlL").value = ""; toast("Alarm added. Tap Save & update.");
+    savePrefs({alarms:arr(p.alarms).concat({id:"al" + Date.now().toString(36), time:t, label:l, days})}); $("rmAlarms").innerHTML = alarmRows(); $("rmAlL").value = ""; toast("Alarm added ⏰");
   }
   else if(a === "altog"){ savePrefs({alarms:arr(p.alarms).map(x => x.id === el.dataset.id ? Object.assign({}, x, {off:!x.off}) : x)}); $("rmAlarms").innerHTML = alarmRows(); }
   else if(a === "aldel"){ savePrefs({alarms:arr(p.alarms).filter(x => x.id !== el.dataset.id)}); $("rmAlarms").innerHTML = alarmRows(); }
   else if(a === "save"){
     savePrefs({noTime:$("rmNoTime").value || "07:30", lomba:$("rmLomba").checked, mission:$("rmMission").checked});
-    closeP(); if(prefs().on){ if(tokOk()) sync(true); else connect(); } else connect();
+    closeP(); if(pushOn()) pushUpload(true); if(prefs().on && tokOk()) sync(true);
   }
-  else if(a === "off"){ P.twoTap ? P.twoTap(el, "Tap again to turn off", () => { savePrefs({on:false}); closeP(); toast("Reminders are off. Pita's calendar stays; you can delete it in Google Calendar."); render(); }) : null; }
+  else if(a === "off"){ P.twoTap ? P.twoTap(el, "Tap again to turn off", () => { savePrefs({on:false}); closeP(); toast("Google Calendar reminders are off. Pita's calendar stays; you can delete it in Google Calendar."); render(); }) : null; }
 });
-window.__remind = {wanted, sync, connect, body, tick};
+window.__remind = {wanted, sync, connect, body, tick, pushItems, pushUpload, pushConnect, pushEnableDevice};
 setTimeout(render, 0);
 })();
