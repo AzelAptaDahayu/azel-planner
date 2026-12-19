@@ -106,7 +106,7 @@ function fixOnce(){
 // new lomba added from chats (one-time, skipped if Azel already added them by hand)
 const ADD2 = [
   {id:"l_innobiz", singkat:"Innobiz", nama:"Innobiz Challenge 2027 (cabang BMC)", tingkat:"", tim:"Azel + Asyffa + Naila", deadline:"2026-12-28", status:"Persiapan", jenis:"Masih jalan", hasil:"", catatan:"Cabang Business Model Canvas (BMC)."},
-  {id:"l_kreafest", singkat:"KREAFEST", nama:"KREAFEST 2027 (cabang Infografis)", tingkat:"", tim:"Azel + Asyffa", deadline:"2027-01-10", status:"Persiapan", jenis:"Masih jalan", hasil:"", catatan:"Cabang Infografis."}
+  {id:"l_kreafest", singkat:"KREAFEST", nama:"KREAFEST 2027 (cabang Infografis)", tingkat:"Nasional", penyelenggara:"BEM Universitas Dwijendra, Bali", tim:"Azel + Asyffa", deadline:"2027-01-10", status:"Persiapan", jenis:"Masih jalan", hasil:"", catatan:"Cabang Infografis, subtema 2. Finalis 18 Jan, voting IG 19-23 Jan, juara 25 Jan 2027."}
 ];
 function addOnce(){
   if(D.mode==="loading" || !D.loaded.lomba || !D.loaded.prefs || pref("lombaAdd2") || !pref("lombaSeed")) return;
