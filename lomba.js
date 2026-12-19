@@ -729,6 +729,7 @@ function sapsMiniHTML(){
 function sapsRowHTML(c){
   const l = c.lombaId ? lombaBy(c.lombaId) : c.itemId ? itemBy(c.itemId) : null;
   return `<div class="lb-item lb-sapsrow"><div style="min-width:0;flex:1"><div class="t">${esc(c.judul || c.file)}</div><div class="small muted">${esc(c.lombaId ? (l ? l.nama : "Lomba") : (c.kategori||"Lainnya")+(l ? ", "+l.nama : ""))}</div></div>
+    ${c.saps && c.saps.alasan ? `<div class="small muted" style="flex-basis:100%">${c.saps.manual ? "Diubah sendiri" : "AI"}: ${esc(c.saps.alasan)}</div>` : ""}
     <div class="lb-sapsin"><select data-saps="unsur" data-id="${esc(c.id)}" aria-label="Unsur SAPS">${opt(SAPS_UNSUR, sapsUnsur(c))}</select><input class="in" type="number" min="0" step="0.5" inputmode="decimal" data-saps="poin" data-id="${esc(c.id)}" value="${sapsPoin(c) || ""}" placeholder="poin" aria-label="Poin SAPS"></div></div>`;
 }
 function sapsBodyHTML(){
@@ -743,15 +744,55 @@ function sapsBodyHTML(){
       <div class="lb-sapsgrid">${rules.map(r => `<div><div class="small"><b>${r[0]}</b>: ${s.by[r[0]]} poin <span class="muted">(${r[1]}, sekitar ${r[2]} poin)</span> ${r[3] ? "✓" : "<span style=\"color:var(--pink-ink,#c0456b)\">belum</span>"}</div>${sapsBar(s.by[r[0]], Math.max(r[2], s.by[r[0]]) || 1)}<div class="small muted">${r[4]}</div></div>`).join("")}</div>
       ${s.by["Belum dipilih"] ? `<p class="small muted">${s.by["Belum dipilih"]} poin belum dipilih unsurnya.</p>` : ""}</div>
     <h3>Isi poin tiap sertifikat</h3>
+    <div class="card" style="box-shadow:none"><div class="btn-row"><button class="btn bluebtn" type="button" data-act="sapsauto">Nilai otomatis dengan AI</button><button class="btn ghost small" type="button" data-act="sapsall">Nilai ulang semua</button></div>
+      <p class="small muted" id="spAuto">AI membaca isi sertifikat, menentukan unsurnya, lalu memberi perkiraan poin. Sertifikat yang sudah dinilai tidak dinilai lagi.</p></div>
     <p class="small muted">Pilih unsurnya dan isi poinnya. Tabel poin resmi ada di lampiran aturan SAPS, minta ke bagian Kemahasiswaan FEB atau Wakil Dekan III. Perubahan langsung tersimpan.</p>
     ${list.length ? `<div class="lb-list">${list.map(sapsRowHTML).join("")}</div>` : `<div class="empty">Belum ada sertifikat. Upload dulu di Lemari Sertifikat.</div>`}
     <div class="grid2" style="margin-top:12px">${fld("spTarget","Target poin (cek ke fakultas)",`<input class="in" id="spTarget" type="number" min="1" value="${T}">`)}<div class="field" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="lemari">Tambah sertifikat</button></div></div>`;
+}
+// AI reads each certificate and estimates its SAPS unsur and points
+const SYS_SAPS = `Kamu petugas penilai SAPS (Student Activities Performance System) Universitas Andalas. Kamu membaca satu sertifikat mahasiswa dan menentukan unsur serta perkiraan angka kredit SAPS.
+Unsur: "Penalaran" (seminar, webinar, pelatihan, workshop, lomba karya tulis, esai, paper, data, bisnis, poster, infografis, flipbook, publikasi), "Minat dan Bakat" (organisasi, UKM, kepanitiaan, lomba seni, olahraga, desain hiburan), "Pengabdian" (pengabdian masyarakat, relawan, bakti sosial, mengajar sukarela).
+Tabel perkiraan angka kredit (tingkat kampus/lokal, nasional, internasional):
+- Peserta seminar/webinar: 1 / 2 / 3. Pembicara atau pemakalah: 3 / 5 / 8.
+- Peserta pelatihan/workshop/kursus: 2 / 3 / 4.
+- Peserta lomba: 2 / 3 / 4. Finalis: 3 / 5 / 7. Juara 3, harapan, atau kategori best: 4 / 6 / 10. Juara 2: 5 / 8 / 12. Juara 1: 6 / 10 / 15.
+- Organisasi per periode: ketua 6, pengurus inti (sekretaris, bendahara, wakil) 5, kepala divisi 4, anggota pengurus 3.
+- Kepanitiaan per acara: ketua 4, pengurus inti atau koordinator 3, anggota 2.
+- Pengabdian atau relawan: 2 / 3 / 4.
+- Publikasi jurnal: nasional 10, internasional 15.
+Kalau tingkat tidak tertulis, pakai tingkat kampus/lokal. Kalau bukan sertifikat kegiatan atau tidak terbaca, beri poin 0 dan jelaskan.
+Balas JSON saja: {"unsur": salah satu dari tiga unsur, "poin": angka, "kegiatan": nama kegiatan singkat, "peran": peran Azel, "tingkat": "Kampus" atau "Nasional" atau "Internasional", "alasan": satu kalimat bahasa Indonesia sederhana}.`;
+let sapsBusy = false;
+async function sapsAuto(all){
+  if(sapsBusy) return;
+  const list = certs().filter(c => all || !(c.saps && (c.saps.auto || c.saps.manual)));
+  const msg = () => $("spAuto");
+  if(!list.length){ if(msg()) msg().textContent = "Semua sertifikat sudah dinilai. Tekan Nilai ulang semua kalau mau dinilai lagi."; return; }
+  sapsBusy = true; let ok = 0, fail = "";
+  for(let i=0;i<list.length;i++){
+    const c = col("certs").find(x => x.id===list[i].id); if(!c) continue;
+    if(msg()) msg().textContent = "Menilai "+(i+1)+" dari "+list.length+": "+(c.judul||c.file)+"…";
+    try{
+      const blob = await loadCertBlob(c);
+      const l = c.lombaId ? lombaBy(c.lombaId) : c.itemId ? itemBy(c.itemId) : null;
+      const ctx = `Judul di Lemari: ${c.judul||c.file}. Jenis: ${c.lombaId ? "Lomba" : c.kategori||"Lainnya"}.${l ? " Data terkait: "+[l.nama, l.tingkat, l.hasil, l.penyelenggara].filter(Boolean).join(", ")+"." : ""} Pemilik sertifikat: Azel, mahasiswa S1 Ekonomi Unand.`;
+      const r = await IE().ai(SYS_SAPS, [{text:ctx}, {inlineData:{mimeType:c.type || blob.type || "application/pdf", data:toB64(await blob.arrayBuffer())}}], {temp:0.2});
+      const unsur = SAPS_UNSUR.includes(r.unsur) ? r.unsur : "Belum dipilih";
+      const cur = col("certs").find(x => x.id===c.id) || c;
+      put("certs", Object.assign({}, cur, {saps:{unsur, poin:Math.max(0, +r.poin || 0), auto:true, alasan:[str(r.kegiatan), str(r.peran), str(r.tingkat)].filter(Boolean).join(", ")+(r.alasan ? ". "+str(r.alasan) : "")}}));
+      ok++;
+    }catch(e){ console.warn(e); fail = e && e.code ? aiErr(e) : e.message==="offline" ? "Butuh internet untuk membuka file." : "Ada file yang gagal dibaca."; if(e && (e.code==="nokey" || e.code==="badkey")) break; }
+  }
+  sapsBusy = false;
+  const b = $("spBody"); if(b) b.innerHTML = sapsBodyHTML();
+  if(msg()) msg().textContent = ok+" sertifikat dinilai AI."+(fail ? " "+fail : "")+" Cek lagi angkanya, kamu tetap bisa mengubahnya.";
 }
 function openSaps(){ openP("Lemari SAPS", `<div id="spBody">${sapsBodyHTML()}</div>`); }
 function sapsChange(el){
   if(el.id==="spTarget"){ const v = +el.value; if(v > 0){ put("prefs", {id:"saps", target:v}); const b = $("spBody"); if(b) b.innerHTML = sapsBodyHTML(); } return; }
   const c = col("certs").find(x => x.id===el.dataset.id); if(!c) return;
-  const saps = {unsur:sapsUnsur(c), poin:sapsPoin(c)};
+  const saps = Object.assign({}, c.saps||{}, {unsur:sapsUnsur(c), poin:sapsPoin(c), manual:true});
   if(el.dataset.saps==="unsur") saps.unsur = el.value; else saps.poin = Math.max(0, +el.value || 0);
   put("certs", Object.assign({}, c, {saps}));
   const b = $("spBody"); if(b){ const y = $("pBody") ? $("pBody").scrollTop : 0; b.innerHTML = sapsBodyHTML(); if($("pBody")) $("pBody").scrollTop = y; }
@@ -1172,6 +1213,8 @@ document.addEventListener("click", e => {
     case "inbox": openInbox(); break;
     case "lemari": openLemari(); break;
     case "saps": openSaps(); break;
+    case "sapsauto": sapsAuto(false); break;
+    case "sapsall": sapsAuto(true); break;
     case "aikey": closeP(); if(IE().openSettings) IE().openSettings("key"); else P.show("ielts"); break;
   }
 });
