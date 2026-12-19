@@ -20,7 +20,19 @@ const STATUS = ["Persiapan","Lagi dikerjakan","Sudah dikirim","Nunggu pengumuman
 const JENIS = ["Masih jalan","Menang","Tidak lolos"];
 const TAHAP = ["penulis","editor","reviewer","bos","selesai"];
 const TAHAP_NAMA = {penulis:"Penulis", editor:"Editor", reviewer:"Reviewer", bos:"Bos", selesai:"Selesai"};
-const KATEGORI = ["Lomba","Organisasi","Kepanitiaan","Pelatihan","Lainnya"];
+const KATEGORI = ["Lomba","Seminar","Organisasi","Kepanitiaan","Pelatihan","Lainnya"];
+// SAPS (Student Activities Performance System) Unand: credit points from student activities, checked before the final exam.
+const SAPS_UNSUR = ["Penalaran","Minat dan Bakat","Pengabdian","Belum dipilih"];
+const SAPS_TARGET = 50;
+const sapsTarget = () => { const p = pref("saps"); return p && +p.target > 0 ? +p.target : SAPS_TARGET; };
+const sapsUnsur = c => (c.saps && c.saps.unsur) || (c.lombaId || ["Seminar","Pelatihan"].includes(c.kategori) ? "Penalaran" : ["Organisasi","Kepanitiaan"].includes(c.kategori) ? "Minat dan Bakat" : "Belum dipilih");
+const sapsPoin = c => (c.saps && +c.saps.poin > 0) ? +c.saps.poin : 0;
+function sapsSum(){
+  const by = {}; SAPS_UNSUR.forEach(u => by[u] = 0);
+  certs().forEach(c => by[sapsUnsur(c)] += sapsPoin(c));
+  const total = SAPS_UNSUR.reduce((a,u) => a+by[u], 0);
+  return {by, total, target:sapsTarget()};
+}
 
 const SEED = [
   {id:"l_asa", singkat:"ASA", nama:"ASA International Data Quest 2026", tingkat:"Internasional", tim:"Andalas Analytics (2 orang)", status:"Selesai", jenis:"Menang", hasil:"Best 3 + Best Consideration of Ethics (Bachelor), Indonesia Country Winner. Penjurian internasional: tidak lolos."},
@@ -140,6 +152,16 @@ css.textContent = `
 .lb-list{display:flex;flex-direction:column;gap:8px}
 .lb-item{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:left;width:100%}
 .lb-item .t{font-weight:800}
+.lb-bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 2px}
+.lb-bar span{display:block;height:100%;border-radius:99px}
+.lb-sapshead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.lb-sapspill{font-size:.8em;font-weight:800;padding:4px 10px;border-radius:99px;background:var(--pink-soft);color:var(--pink-ink)}
+.lb-sapspill.ok{background:var(--yellow-soft);color:var(--yellow-ink)}
+.lb-sapsgrid{display:grid;gap:10px;margin-top:12px}
+.lb-sapsrow{align-items:center;flex-wrap:wrap}
+.lb-sapsin{display:flex;gap:6px;flex:0 0 auto}
+.lb-sapsin select{max-width:150px}
+.lb-sapsin .in{width:76px}
 .lb-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .lb-steps span{font-size:.7rem;font-weight:800;text-align:center;padding:6px 2px;border-radius:10px;background:var(--soft);color:var(--muted)}
 .lb-steps span.on{background:var(--pink);color:var(--ink)}
@@ -276,6 +298,9 @@ function officeHTML(){
   const cabs = certs().length;
   btn("lemari", "", "Lemari Sertifikat, "+cabs+" file", 134, g.yC+2, 40, 44);
   tag("Lemari Sertifikat ("+cabs+")", 154, g.yC+48, "blue");
+  const sp = sapsSum();
+  btn("saps", "", "Lemari SAPS, "+sp.total+" dari "+sp.target+" poin", 175, g.yC+2, 22, 44);
+  tag("SAPS "+sp.total+"/"+sp.target, 172, g.yC+58, sp.total>=sp.target ? "gold" : "");
   return `<div class="lb-office" style="aspect-ratio:${OW}/${g.H}"><canvas class="lb-canvas" width="${OW}" height="${g.H}" aria-hidden="true"></canvas>${parts.join("")}</div>`;
 }
 function liftHTML(){
@@ -399,7 +424,12 @@ function drawOffice(c, g, t){
   const pb = RMO ? 0 : ((t>>1)%4===0 ? 1 : 0);
   R(cx+8,cy-8+pb,12,8-pb,"#F4AFC4"); R(cx+9,cy-9+pb,10,1,"#F4AFC4"); R(cx+10,cy-6+pb,1,2,PAL.ink); R(cx+16,cy-6+pb,1,2,PAL.ink); R(cx+12,cy-4+pb,3,1,PAL.pinkInk);
   R(cx+11,cy-11+pb,2,2,PAL.pinkDeep); R(cx+15,cy-11+pb,2,2,PAL.pinkDeep); R(cx+13,cy-10+pb,2,1,PAL.pinkInk);
-  plant(c, R, 182, g.yC+40, t);
+  // SAPS cabinet: mint, with a progress gauge on the door
+  { const sx = 176, sp = sapsSum(), fill = Math.min(1, sp.target ? sp.total/sp.target : 0);
+    R(sx,cy,18,40,PAL.mintDeep); R(sx+1,cy+1,16,38,PAL.mint);
+    R(sx+3,cy+3,12,4,"#FFFFFF"); R(sx+4,cy+4,10,2,PAL.mintDeep); R(sx+4,cy+4,Math.round(10*fill),2,PAL.yellow);
+    for(let d=0; d<2; d++){ R(sx+2,cy+10+d*14,14,12,"#E8F7F0"); R(sx+6,cy+15+d*14,6,2,PAL.mintDeep); }
+    if(fill>=1){ R(sx+7,cy-5,4,4,PAL.yellow); R(sx+8,cy-6,2,1,PAL.yellow); } }
 
   // evening light
   if(night){
@@ -527,7 +557,7 @@ function tasksHTML(){
 function render(){
   const v = $("view-lomba"); if(!v) return;
   seedOnce();
-  const sig = JSON.stringify([mode, floor, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId]), today(), gcCache.at, gcBusy, gcErr, gcOk(), arr(logDoc(floor).items).length, col("todos").filter(t => t.office===floor).map(t => [t.id,t.done,t.due]), gcClient()]);
+  const sig = JSON.stringify([mode, floor, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId,sapsUnsur(c),sapsPoin(c)]), sapsTarget(), today(), gcCache.at, gcBusy, gcErr, gcOk(), arr(logDoc(floor).items).length, col("todos").filter(t => t.office===floor).map(t => [t.id,t.done,t.due]), gcClient()]);
   const dot = $("lombaDot"); if(dot) dot.hidden = !col("lomba").some(nearDl);
   if(sig===lastSig) return; lastSig = sig;
   if(OFF){ cancelAnimationFrame(OFF.raf); OFF = null; }
@@ -542,7 +572,7 @@ function render(){
     ${statsHTML()}
     <div class="segs" role="group" aria-label="Tampilan">${[["gedung","Gedung"],["tabel","Tabel"],["tugas","Tugas"]].map(([k,n]) => `<button type="button" data-mode="${k}" aria-pressed="${mode===k}">${n}</button>`).join("")}</div>
     ${body}
-    <div class="btn-row"><button class="btn ghost" type="button" data-act="bos">Laporan Bos</button><button class="btn ghost" type="button" data-act="inbox">Kotak Masuk Bos</button><button class="btn ghost" type="button" data-act="lemari">Lemari Sertifikat</button></div>`;
+    <div class="btn-row"><button class="btn ghost" type="button" data-act="bos">Laporan Bos</button><button class="btn ghost" type="button" data-act="inbox">Kotak Masuk Bos</button><button class="btn ghost" type="button" data-act="lemari">Lemari Sertifikat</button><button class="btn ghost" type="button" data-act="saps">Lemari SAPS</button></div>`;
   if(mode==="gedung") startOffice();
   if(keepTxt && $("kcText")) $("kcText").value = keepTxt;
   if(gcOk() && Date.now()-gcCache.at > 15*60e3 && !gcBusy) setTimeout(gcFetch, 50);
@@ -677,8 +707,44 @@ function openLemari(){
   const groups = KATEGORI.map(k => ({k, list:certs().filter(c => (c.lombaId ? "Lomba" : (c.kategori||"Lainnya"))===k)}));
   openP("Lemari Sertifikat", `<p class="muted small">Semua sertifikat kamu ada di sini: lomba, organisasi, kepanitiaan, dan lainnya. Sertifikat lomba juga bisa diupload dari halaman lombanya.</p>
     ${D.mode!=="db" ? `<p class="notice">Sync sedang tidak aktif, jadi file hanya tersimpan di perangkat ini.</p>` : ""}
+    ${sapsMiniHTML()}
     ${groups.map(g => `<h3>${g.k} (${g.list.length})</h3>${certListHTML(c => g.list.includes(c))}`).join("")}
     <h3>Tambah sertifikat</h3>${uploadHTML(null)}`);
+}
+function sapsBar(v, max, tone){ const w = max ? Math.min(100, Math.round(v/max*100)) : 0; return `<div class="lb-bar"><span style="width:${w}%;background:${tone||"var(--mint-ink,#2f8f6b)"}"></span></div>`; }
+function sapsMiniHTML(){
+  const s = sapsSum();
+  return `<div class="card lb-saps" style="box-shadow:none"><div class="lb-sapshead"><b>SAPS: ${s.total} dari ${s.target} poin</b><button class="btn small" type="button" data-act="saps">Buka Lemari SAPS</button></div>${sapsBar(s.total, s.target)}</div>`;
+}
+function sapsRowHTML(c){
+  const l = c.lombaId ? lombaBy(c.lombaId) : c.itemId ? itemBy(c.itemId) : null;
+  return `<div class="lb-item lb-sapsrow"><div style="min-width:0;flex:1"><div class="t">${esc(c.judul || c.file)}</div><div class="small muted">${esc(c.lombaId ? (l ? l.nama : "Lomba") : (c.kategori||"Lainnya")+(l ? ", "+l.nama : ""))}</div></div>
+    <div class="lb-sapsin"><select data-saps="unsur" data-id="${esc(c.id)}" aria-label="Unsur SAPS">${opt(SAPS_UNSUR, sapsUnsur(c))}</select><input class="in" type="number" min="0" step="0.5" inputmode="decimal" data-saps="poin" data-id="${esc(c.id)}" value="${sapsPoin(c) || ""}" placeholder="poin" aria-label="Poin SAPS"></div></div>`;
+}
+function sapsBodyHTML(){
+  const s = sapsSum(), T = s.target, list = certs();
+  const rules = [
+    ["Penalaran", "minimal 25%", T*0.25, s.by["Penalaran"] >= T*0.25, "lomba karya tulis atau data, seminar, pelatihan, publikasi"],
+    ["Minat dan Bakat", "minimal 45%", T*0.45, s.by["Minat dan Bakat"] >= T*0.45, "organisasi, UKM, kepanitiaan, lomba seni atau olahraga"],
+    ["Pengabdian", "maksimal 20%", T*0.20, s.by["Pengabdian"] <= T*0.20, "pengabdian masyarakat, relawan, KKN tematik"]];
+  const kurang = Math.max(0, T - s.total);
+  return `<p class="muted small">SAPS adalah poin keaktifan Unand dari kegiatan di luar kuliah. Aturan Rektor tentang SAPS meminta minimal ${SAPS_TARGET} poin sebelum ujian sarjana. Kalau belum cukup, ujian bisa ditunda. Sertifikat lomba, seminar, organisasi, dan kepanitiaan semuanya bisa dihitung.</p>
+    <div class="card" style="box-shadow:none"><div class="lb-sapshead"><b style="font-size:1.15em">${s.total} / ${T} poin</b><span class="lb-sapspill${s.total>=T ? " ok" : ""}">${s.total>=T ? "Sudah cukup" : "Kurang "+kurang}</span></div>${sapsBar(s.total, T, s.total>=T ? "var(--yellow,#f5c542)" : null)}
+      <div class="lb-sapsgrid">${rules.map(r => `<div><div class="small"><b>${r[0]}</b>: ${s.by[r[0]]} poin <span class="muted">(${r[1]}, sekitar ${r[2]} poin)</span> ${r[3] ? "✓" : "<span style=\"color:var(--pink-ink,#c0456b)\">belum</span>"}</div>${sapsBar(s.by[r[0]], Math.max(r[2], s.by[r[0]]) || 1)}<div class="small muted">${r[4]}</div></div>`).join("")}</div>
+      ${s.by["Belum dipilih"] ? `<p class="small muted">${s.by["Belum dipilih"]} poin belum dipilih unsurnya.</p>` : ""}</div>
+    <h3>Isi poin tiap sertifikat</h3>
+    <p class="small muted">Pilih unsurnya dan isi poinnya. Tabel poin resmi ada di lampiran aturan SAPS, minta ke bagian Kemahasiswaan FEB atau Wakil Dekan III. Perubahan langsung tersimpan.</p>
+    ${list.length ? `<div class="lb-list">${list.map(sapsRowHTML).join("")}</div>` : `<div class="empty">Belum ada sertifikat. Upload dulu di Lemari Sertifikat.</div>`}
+    <div class="grid2" style="margin-top:12px">${fld("spTarget","Target poin (cek ke fakultas)",`<input class="in" id="spTarget" type="number" min="1" value="${T}">`)}<div class="field" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="lemari">Tambah sertifikat</button></div></div>`;
+}
+function openSaps(){ openP("Lemari SAPS", `<div id="spBody">${sapsBodyHTML()}</div>`); }
+function sapsChange(el){
+  if(el.id==="spTarget"){ const v = +el.value; if(v > 0){ put("prefs", {id:"saps", target:v}); const b = $("spBody"); if(b) b.innerHTML = sapsBodyHTML(); } return; }
+  const c = col("certs").find(x => x.id===el.dataset.id); if(!c) return;
+  const saps = {unsur:sapsUnsur(c), poin:sapsPoin(c)};
+  if(el.dataset.saps==="unsur") saps.unsur = el.value; else saps.poin = Math.max(0, +el.value || 0);
+  put("certs", Object.assign({}, c, {saps}));
+  const b = $("spBody"); if(b){ const y = $("pBody") ? $("pBody").scrollTop : 0; b.innerHTML = sapsBodyHTML(); if($("pBody")) $("pBody").scrollTop = y; }
 }
 let pendingLomba = null, pendingItem = null, busyUp = false;
 async function onFile(input){
@@ -1062,7 +1128,7 @@ document.addEventListener("click", e => {
   const h = e.target.closest("[data-hit]");
   if(h && inView){
     const k = h.dataset.hit;
-    if(k==="lomba") openLomba(h.dataset.id); else if(k==="item") openItem(h.dataset.id); else if(k==="course") openCourse(h.dataset.id); else if(k==="add") addHere(); else if(k==="lemari") openLemari(); else if(k==="meja") openDesk(h.dataset.id);
+    if(k==="lomba") openLomba(h.dataset.id); else if(k==="item") openItem(h.dataset.id); else if(k==="course") openCourse(h.dataset.id); else if(k==="add") addHere(); else if(k==="lemari") openLemari(); else if(k==="saps") openSaps(); else if(k==="meja") openDesk(h.dataset.id);
     else if(k==="piala"){ const w = lombas().filter(l => l.jenis==="Menang"); openP("Rak Piala", w.length ? `<div class="lb-list">${w.map(l => `<button class="lb-item" type="button" data-openl="${esc(l.id)}"><div><div class="t">${esc(l.nama)}</div><div class="small muted">${esc(l.hasil||"")}</div></div><span class="tag" style="--cb:var(--yellow-soft);--cf:var(--yellow-ink)">${esc(l.tingkat||"")}</span></button>`).join("")}</div>` : `<div class="empty">Belum ada piala. Semangat!</div>`); }
     return;
   }
@@ -1095,6 +1161,7 @@ document.addEventListener("click", e => {
     case "bos": openBos(); break;
     case "inbox": openInbox(); break;
     case "lemari": openLemari(); break;
+    case "saps": openSaps(); break;
     case "aikey": closeP(); if(IE().openSettings) IE().openSettings("key"); else P.show("ielts"); break;
   }
 });
@@ -1103,7 +1170,7 @@ document.addEventListener("keydown", e => {
   const h = e.target.closest && e.target.closest("#view-lomba tr[data-open]");
   if(h){ e.preventDefault(); h.dispatchEvent(new MouseEvent("click", {bubbles:true})); }
 });
-document.addEventListener("change", e => { if(e.target && e.target.id==="ctFile") onFile(e.target); });
+document.addEventListener("change", e => { if(!e.target) return; if(e.target.id==="ctFile") onFile(e.target); else if(e.target.dataset && e.target.dataset.saps || e.target.id==="spTarget") sapsChange(e.target); });
 
 window.__lombaRender = render;
 try{ render(); }catch(e){ console.warn(e); }
