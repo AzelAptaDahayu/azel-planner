@@ -38,6 +38,7 @@ Open your private planner link once on each device. Or, on a device that already
 | `daily.js` | Today's English mission: 5 academic words a day, review, speaking with Pita using the words, one lesson; Chess locks until done |
 | `practice.js` | Practise feedback: say the band 9 answer, type the band 9 paragraph, redo wrong Reading/Listening questions, shadow the Listening recording |
 | `wordtap.js` | Tap any English word (IELTS, daily mission, practice, Grammar, Writing): Indonesian meaning, word class, pronunciation, translate the sentence, + Add to My words |
+| `reminders.js` | Reminders with sound on phone and iPad: fills a "Pita 🎀 Reminders" Google calendar (to-dos, classes, events, lomba deadlines, English mission, alarms) and pops up Pita while the app is open |
 | `chesslib.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause) |
 | `qrcode.js` | QR code for connecting another device ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT) |
 | `firestore.rules` | Firebase security rules (paste into Firestore → Rules) |

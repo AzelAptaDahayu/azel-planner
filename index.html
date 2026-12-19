@@ -439,6 +439,15 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
 .vchip.rep{background:var(--yellow-soft);color:var(--yellow-ink)}
 .vchip.ok{background:#E3F4EA;color:var(--good)}
 .vq-look{margin:10px 0 4px}
+.rm-head{display:flex;gap:12px;align-items:flex-start}
+.rm-ic{font-size:26px;line-height:1}
+.rm-card .btn-row{margin-top:10px}
+.rm-sec{margin:14px 0}
+.rm-sec .vchips{margin-top:6px}
+.rm-time{width:auto;display:inline-block;padding:6px 8px}
+.rm-sw{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.rm-al{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line,#f3dde5)}
+.rm-add{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .lx-explain{display:flex;flex-direction:column;gap:8px}
 .lx-explain p{margin:0}
 .lx-gp{border-radius:12px;padding:8px 10px;background:#FFF1F5}
@@ -719,6 +728,7 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
   <!-- TODAY -->
   <section id="view-today" class="section" style="gap:20px">
     <div class="card dm-card" id="dailyCard"></div>
+    <div class="card rm-card" id="remindCard"></div>
     <div class="now" id="nowCard">
       <div class="label">Now</div>
       <div class="title" id="nowTitle">Loading…</div>
@@ -2409,7 +2419,7 @@ function renderAll(){
   setTimeout(() => {
     renderQueued = false;
     safe(fillSelects); safe(renderNow); safe(renderChips); safe(renderTimeline); safe(renderChanges); safe(renderDayNotes); safe(renderClassCheck); safe(renderDue);
-    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { if(window.__lombaRender) window.__lombaRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
+    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { if(window.__remindRender) window.__remindRender(); }); safe(() => { if(window.__lombaRender) window.__lombaRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
   }, 0);
 }
 $("courseGuide").innerHTML = ["econ","macro","micro","mon","pub","urban"].map(k => `<div><b>${BUILTIN[k].name}</b><span>${esc(BUILTIN[k].how)}</span></div>`).join("") + `<div><b>Pancasila and PKn</b><span>${esc(GENERIC_HOW)}</span></div>`;
@@ -2425,7 +2435,7 @@ setInterval(() => {
   if(today()!==lastDay){ lastDay = today(); weekOff = 0; selDate = today(); renderAll(); renderAnchors(); renderStats(); }
 }, 5000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ renderAll(); paintTimer(); if(timer.mode==="focus") keepAwake(true); } });
-window.__plannerAPI = {$, esc, put, patch, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
+window.__plannerAPI = {$, esc, put, patch, blocksFor, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
 if("serviceWorker" in navigator && location.protocol==="https:") window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline mode unavailable", e)); });
 })();
 </script>
@@ -2444,6 +2454,7 @@ if("serviceWorker" in navigator && location.protocol==="https:") window.addEvent
 <script src="lomba.js"></script>
 <script src="practice.js"></script>
 <script src="wordtap.js"></script>
+<script src="reminders.js"></script>
 
 <script>
 (function(){
