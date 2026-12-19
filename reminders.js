@@ -23,7 +23,11 @@ const fromMin = m => pad(Math.floor(((m % 1440) + 1440) % 1440 / 60)) + ":" + pa
 const localTs = (date, time) => new Date(date + "T" + time + ":00").getTime();
 const hash = s => { let h = 5381; s = str(s); for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 
-const DEF = {on:false, calId:"", todo:[1440, 30, 10, 5], cls:[30, 10], ev:[30, 10], lomba:true, mission:true, noTime:"07:30", alarms:[], last:0, count:0};
+const DEF = {on:false, calId:"", todo:[1440, 30, 10, 5], cls:[30, 10], ev:[30, 10], blk:[5], blkTypes:["study", "asdos", "work", "move"], anc:{wake:true, light:false, walk:true, phone:true, bed:true}, lomba:true, mission:true, noTime:"07:30", alarms:[], last:0, count:0};
+// daily anchors (same times as the Today list); phone-out also rings 10 min early
+const ANC = [["wake", "🌅 Wake up! Water + morning light", "05:00", [0]], ["light", "☀️ Morning light + water", "05:05", [0]], ["walk", "👟 Time for your 20–30 min walk", "16:30", [0]],
+  ["phone", "📵 Phone out of the bedroom", "22:00", [10, 0]], ["bed", "🛏️ In bed by 22:30. Good night, Azel!", "22:30", [0]]];
+const BLK = {study:["📖", "Study blocks"], asdos:["🧑‍🏫", "Asdos"], work:["🏄", "Resort work"], move:["🚶", "Travel / go home"], walk:["👟", "Walk"], rest:["☕", "Breaks & rest"], fun:["🎮", "Fun time"], routine:["🌿", "Routines (get ready, wind down…)"]};
 const prefs = () => Object.assign({}, DEF, byId("prefs", "remind") || {});
 const savePrefs = p => (P.patch ? P.patch("prefs", "remind", p) : put("prefs", Object.assign({}, byId("prefs", "remind") || {}, p, {id:"remind"})));
 const mailPrefs = () => byId("prefs", "mail") || {};
@@ -67,6 +71,28 @@ function wanted(grace){
       });
     }
   }
+  // timetable blocks (study, asdos, work, travel… as chosen) for 7 days, and daily anchors (skipped once ticked today)
+  if(P.blocksFor && arr(p.blkTypes).length && arr(p.blk).length){
+    for(let i = 0; i < 7; i++){
+      const date = addDays(t0, i);
+      let list = []; try{ list = P.blocksFor(date) || []; }catch(e){ list = []; }
+      list.forEach(b => {
+        if(!arr(p.blkTypes).includes(b.type) || !BLK[b.type] || localTs(date, b.s) < now) return;
+        if(b.type === "routine" && /phone out|wake up/i.test(str(b.title))) return;   // anchors already cover these
+        out.push({k:"b:" + date + ":" + b.s + ":" + b.type, title:BLK[b.type][0] + " " + str(b.title) + (b.note && b.type === "study" ? ": " + str(b.note).slice(0, 70) : ""), date, s:b.s, e:b.e, mins:arr(p.blk), desc:str(b.note).slice(0, 200) || "From your timetable"});
+      });
+    }
+  }
+  const ancDone = byId("anchors", t0) || {};
+  ANC.forEach(([id, title, tm, mins]) => {
+    if(!(p.anc || {})[id]) return;
+    for(let i = 0; i < 7; i++){
+      const date = addDays(t0, i);
+      if(i === 0 && ancDone[id]) continue;
+      if(localTs(date, tm) < now) continue;
+      out.push({k:"n:" + id + ":" + date, title, date, s:tm, e:fromMin(toMin(tm) + 10), mins, desc:"Daily anchor from Pita. Small steps, every day."});
+    }
+  });
   // lomba deadlines: 3 days and 1 day before (19:00), and the morning of the day
   if(p.lomba) arr(D.cols.lomba).forEach(l => {
     if(!l.deadline || l.status === "Selesai" || l.status === "Nunggu pengumuman") return;
@@ -179,7 +205,7 @@ function dirty(){
   for(const w of want){
     keys.add(w.k); const v = syn[w.k];
     if(v && v.split("@")[0] === sig(w)) continue;
-    if(!v && /^[cema]:/.test(w.k) && localTs(w.date, w.s) > soon) continue;
+    if(!v && /^[cemabn]:/.test(w.k) && localTs(w.date, w.s) > soon) continue;
     return true;
   }
   for(const k in syn){ const at = +String(syn[k]).split("@")[1] || 0; if(at > now + 6e5 && !keys.has(k)) return true; }
@@ -219,7 +245,7 @@ function render(){
   const card = $("remindCard"); if(!card) return;
   const p = prefs();
   if(!p.on){
-    card.innerHTML = `<div class="rm-head"><span class="rm-ic">🔔</span><div><b>Reminders on your phone & iPad</b><div class="small muted">Sound + pop-up for to-dos (1 day, 30, 10, 5 min before), classes, lomba deadlines, the English mission and your alarms, even when Pita is closed.</div></div></div>
+    card.innerHTML = `<div class="rm-head"><span class="rm-ic">🔔</span><div><b>Reminders on your phone & iPad</b><div class="small muted">Sound + pop-up for to-dos (1 day, 30, 10, 5 min before), classes, your timetable, daily anchors, lomba deadlines, the English mission and your alarms, even when Pita is closed.</div></div></div>
       ${err ? `<p class="small neg">${esc(err)}</p>` : ""}
       <div class="btn-row"><button class="btn" type="button" data-rm="connect">Turn on</button><button class="btn ghost" type="button" data-rm="settings">Settings & alarms</button></div>`;
     return;
@@ -231,7 +257,7 @@ function render(){
 }
 window.__remindRender = () => { render(); schedule(); };
 
-const CHOICES = {todo:[2880, 1440, 120, 60, 30, 15, 10, 5, 0], cls:[60, 30, 15, 10, 5], ev:[60, 30, 15, 10, 5]};
+const CHOICES = {todo:[2880, 1440, 120, 60, 30, 15, 10, 5, 0], cls:[60, 30, 15, 10, 5], ev:[60, 30, 15, 10, 5], blk:[15, 10, 5, 0]};
 const DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function chips(kind){
   const cur = arr(prefs()[kind]);
@@ -249,6 +275,8 @@ function openSettings(){
     <div class="rm-sec"><b>📌 To-dos with a time</b>${chips("todo")}<p class="small muted">Google allows up to 5 per reminder. To-dos without a time ring the evening before (19:00) and at <input class="in rm-time" type="time" id="rmNoTime" value="${esc(p.noTime)}"> on the day.</p></div>
     <div class="rm-sec"><b>📚 Classes</b> <span class="small muted">(next 14 days, moved and cancelled classes included)</span>${chips("cls")}</div>
     <div class="rm-sec"><b>🗓️ Your events</b>${chips("ev")}</div>
+    <div class="rm-sec"><b>🌅 Daily anchors</b> <span class="small muted">(skipped once you tick it on Today)</span><div class="vchips">${ANC.map(([id, t, tm]) => `<button type="button" class="vchip ${(p.anc || {})[id] ? "ok" : ""}" data-rm="anc" data-id="${id}">${(p.anc || {})[id] ? "✓ " : ""}${tm} ${esc(t.replace(/^\S+\s/, "").split(/[.!]/)[0])}</button>`).join("")}</div></div>
+    <div class="rm-sec"><b>🕒 Timetable blocks</b> <span class="small muted">(next 7 days)</span><div class="vchips">${Object.keys(BLK).map(k => `<button type="button" class="vchip ${arr(p.blkTypes).includes(k) ? "ok" : ""}" data-rm="blk" data-k="${k}">${arr(p.blkTypes).includes(k) ? "✓ " : ""}${BLK[k][0]} ${BLK[k][1]}</button>`).join("")}</div><div class="small muted" style="margin-top:6px">When:</div>${chips("blk")}</div>
     <div class="rm-sec"><label class="rm-sw"><input type="checkbox" id="rmLomba" ${p.lomba ? "checked" : ""}> 🏆 Lomba deadlines (3 days and 1 day before at 19:00, and 08:00 on the day)</label>
       <label class="rm-sw"><input type="checkbox" id="rmMission" ${p.mission ? "checked" : ""}> 🗣️ Today's English mission at your daily reminder times (stops once it's done)</label></div>
     <div class="rm-sec"><b>⏰ Alarms</b><div id="rmAlarms">${alarmRows()}</div>
@@ -265,6 +293,8 @@ document.addEventListener("click", e => {
   else if(a === "settings") openSettings();
   else if(a === "min"){ const k = el.dataset.k, m = +el.dataset.m; let cur = arr(p[k]).slice(); cur = cur.includes(m) ? cur.filter(x => x !== m) : cur.concat(m); if(cur.length > 5){ toast("Google allows up to 5 reminders. Remove one first."); return; } cur.sort((x, y) => y - x); savePrefs({[k]:cur}); el.classList.toggle("ok"); el.textContent = (cur.includes(m) ? "✓ " : "") + MIN_LABEL(m); }
   else if(a === "alday") el.classList.toggle("ok");
+  else if(a === "anc"){ const anc = Object.assign({}, DEF.anc, p.anc || {}); anc[el.dataset.id] = !anc[el.dataset.id]; savePrefs({anc}); const lbl = el.textContent.replace(/^✓ /, ""); el.classList.toggle("ok", anc[el.dataset.id]); el.textContent = (anc[el.dataset.id] ? "✓ " : "") + lbl; }
+  else if(a === "blk"){ const k = el.dataset.k; let t = arr(p.blkTypes).slice(); t = t.includes(k) ? t.filter(x => x !== k) : t.concat(k); savePrefs({blkTypes:t}); el.classList.toggle("ok", t.includes(k)); el.textContent = (t.includes(k) ? "✓ " : "") + BLK[k][0] + " " + BLK[k][1]; }
   else if(a === "aladd"){
     const t = $("rmAlT").value, l = $("rmAlL").value.trim(), days = [...document.querySelectorAll("#rmAlD .vchip.ok")].map(b => +b.dataset.d);
     if(!t){ toast("Pick a time first."); return; } if(!days.length){ toast("Pick at least one day."); return; }
