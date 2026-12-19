@@ -103,8 +103,18 @@ function fixOnce(){
   FIX1.forEach(([id,k,from,to]) => { const l = lombaBy(id); if(l && str(l[k]).trim()===from) put("lomba", Object.assign({}, lombaBy(id), {[k]:to})); });
   put("prefs", {id:"lombaFix1", at:Date.now()});
 }
+// new lomba added from chats (one-time, skipped if Azel already added them by hand)
+const ADD2 = [
+  {id:"l_innobiz", singkat:"Innobiz", nama:"Innobiz Challenge 2027 (cabang BMC)", tingkat:"", tim:"Azel + Asyffa + Naila", deadline:"2026-12-28", status:"Persiapan", jenis:"Masih jalan", hasil:"", catatan:"Cabang Business Model Canvas (BMC)."},
+  {id:"l_kreafest", singkat:"KREAFEST", nama:"KREAFEST 2027 (cabang Infografis)", tingkat:"", tim:"Azel + Asyffa", deadline:"2027-01-10", status:"Persiapan", jenis:"Masih jalan", hasil:"", catatan:"Cabang Infografis."}
+];
+function addOnce(){
+  if(D.mode==="loading" || !D.loaded.lomba || !D.loaded.prefs || pref("lombaAdd2") || !pref("lombaSeed")) return;
+  ADD2.forEach(s => { const key = s.singkat.toLowerCase(); if(!lombaBy(s.id) && !col("lomba").some(l => str(l.nama).toLowerCase().includes(key))) put("lomba", Object.assign({kriteria:"", penyelenggara:""}, s, {createdAt:Date.now()})); });
+  put("prefs", {id:"lombaAdd2", at:Date.now()});
+}
 function seedOnce(){
-  seedKantor(); fixOnce();
+  seedKantor(); fixOnce(); addOnce();
   if(D.mode==="loading" || !D.loaded.lomba || !D.loaded.prefs) return;
   if(pref("lombaSeed")) return;
   if(!col("lomba").length) SEED.forEach(s => put("lomba", Object.assign({jenis:"Masih jalan", status:"Persiapan", deadline:"", tim:"", hasil:"", catatan:"", kriteria:"", penyelenggara:""}, s, {createdAt:Date.now()})));
