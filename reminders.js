@@ -290,7 +290,7 @@ async function pushEnableDevice(){
     lsSet(PUSH_DEV, {endpoint:sub.endpoint, at:Date.now()});
     await pushUpload(false);
     toast("📲 This " + devName() + " will get Pita's notifications. Tap \"Send a test\" to check.");
-  }catch(e){ toast("Couldn't turn on notifications here (" + esc(e.message || "error") + ")."); }
+  }catch(e){ pErr = "Couldn't turn on notifications here (" + (e.message || "error") + "). Send this message to Claude."; toast(pErr); }
   render(); refreshSheet();
 }
 async function pushDisableDevice(){
@@ -298,8 +298,14 @@ async function pushDisableDevice(){
   lsSet(PUSH_DEV, null); toast("This device won't get Pita notifications anymore."); render(); refreshSheet();
 }
 async function pushTest(){
-  try{ const j = await papi("/test"); const okN = (j.res || []).filter(r => r.status >= 200 && r.status < 300).length; toast(okN ? `Sent to ${okN} device${okN === 1 ? "" : "s"}. It should pop up in a few seconds 🎀` : "No device is turned on yet."); }
-  catch(e){ toast("Test failed: " + (e.message || "error")); }
+  try{
+    const j = await papi("/test"), res = j.res || [], okN = res.filter(r => r.status >= 200 && r.status < 300).length;
+    const detail = res.map(r => `${r.dev}: ${r.status || r.error}`).join(", ");
+    pErr = !res.length ? "The server has no device yet. Tap \"Turn on for this device\" first." : okN < res.length ? "Some devices refused the test (" + detail + "). Send this message to Claude." : "";
+    toast(!res.length ? "No device is turned on yet. Tap \"Turn on for this device\" first." : okN ? `Sent to ${okN} of ${res.length} device${res.length === 1 ? "" : "s"} (${detail}). It should pop up in a few seconds 🎀` : `The test didn't go through (${detail}).`);
+    refreshSheet(); render();
+  }
+  catch(e){ pErr = "Test failed: " + (e.message || "error") + ". Send this message to Claude."; toast(pErr); refreshSheet(); render(); }
 }
 
 let debT = 0;
@@ -378,6 +384,7 @@ function pushSection(){
   const ios = isIOS() && !standalone();
   return `<div class="rm-sec rm-push"><b>📲 Pita notifications</b> <span class="tag" style="--cb:#E3F4EA;--cf:var(--good)">connected</span>
     <p class="small">${p.pushCount || 0} notifications scheduled · updated ${ago(p.pushLast)}${pInfo && pInfo.cron === false ? `<br><span class="neg">Pita hasn't seen the server's every-minute timer yet (it checks in every 10 minutes). If this still shows after 15 minutes, check step 5 (Cron trigger). "Send a test" works without it.</span>` : pInfo && pInfo.cron ? `<br>Server timer: running ✓` : ""}</p>
+    ${pErr ? `<p class="small neg">${esc(pErr)}</p>` : ""}
     <p class="small">This ${devName()}: <b>${devOn() ? "on ✓" : "off"}</b>${ios ? `<br><span class="neg">First add Pita to your Home Screen (Share → Add to Home Screen) and open it from that icon. iPad and iPhone only allow notifications there.</span>` : ""}</p>
     <div class="btn-row">${devOn() ? `<button class="btn ghost small" type="button" data-rm="pdevoff">Turn off on this ${devName()}</button>` : `<button class="btn small" type="button" data-rm="pdev">📲 Turn on for this ${devName()}</button>`}<button class="btn ghost small" type="button" data-rm="ptest">Send a test</button><button class="btn ghost small" type="button" data-rm="pdisc">Disconnect server</button></div>
     <p class="small muted">Do this once on each device (phone and iPad). All devices share the same reminders.</p></div>`;
