@@ -260,6 +260,13 @@ async function pushUpload(loud){
   }catch(e){ pErr = e.message === "auth" ? "The server doesn't know this planner. Connect again in Settings." : "Couldn't reach Pita's server. It will try again."; if(loud) toast(pErr); }
   pBusy = false; render();
 }
+// the next notifications, so Azel can see what will ring and when
+function comingUp(){
+  const list = pushItems().filter(x => x.tag !== "timertest").slice(0, 6);
+  if(!list.length) return `<p class="small">Nothing to ring right now.</p>`;
+  const t0 = today(), fmt = at => { const d = new Date(at), day = ymd(d) === t0 ? "Today" : ymd(d) === addDays(t0, 1) ? "Tomorrow" : DAYN[d.getDay()]; return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  return `<div class="rm-next"><b class="small">⏭ Coming up</b>${list.map(x => `<div class="small"><b>${fmt(x.at)}</b> · ${esc(x.t.replace(/^(Psst!|Hey Azel!|Don't forget!|Class soon!|Pack your bag!|Coming up:|Lomba alert!|Ding ding!)\s*/, ""))}${/to go/.test(x.b) ? ` <span class="muted">(${esc(x.b.replace(/ \(.*\)$/, ""))})</span>` : ""}</div>`).join("")}</div>`;
+}
 function newToken(){ const b = crypto.getRandomValues(new Uint8Array(24)); return [...b].map(x => x.toString(16).padStart(2, "0")).join(""); }
 async function pushConnect(url){
   url = str(url).trim().replace(/\/+$/, ""); if(!url){ toast("Paste your worker address first."); return false; }
@@ -398,7 +405,8 @@ function pushSection(){
     ${pErr ? `<p class="small neg">${esc(pErr)}</p>` : ""}
     <p class="small">This ${devName()}: <b>${devOn() ? "on ✓" : "off"}</b>${ios ? `<br><span class="neg">First add Pita to your Home Screen (Share → Add to Home Screen) and open it from that icon. iPad and iPhone only allow notifications there.</span>` : ""}</p>
     <div class="btn-row">${devOn() ? `<button class="btn ghost small" type="button" data-rm="pdevoff">Turn off on this ${devName()}</button>` : `<button class="btn small" type="button" data-rm="pdev">📲 Turn on for this ${devName()}</button>`}<button class="btn ghost small" type="button" data-rm="ptest">Send a test</button><button class="btn ghost small" type="button" data-rm="pttest">⏱️ Test the timer (2 min)</button><button class="btn ghost small" type="button" data-rm="pdisc">Disconnect server</button></div>
-    <p class="small muted">Do this once on each device (phone and iPad). All devices share the same reminders.</p></div>`;
+    <p class="small muted">Do this once on each device (phone and iPad). All devices share the same reminders.</p>
+    ${comingUp()}</div>`;
 }
 function gcalSection(){
   const p = prefs();
@@ -427,7 +435,9 @@ function openSettings(){
       <div class="vchips" id="rmAlD">${DAYN.map((n, i) => `<button type="button" class="vchip ok" data-rm="alday" data-d="${i}">${n}</button>`).join("")}</div>
       <button class="btn ghost" type="button" data-rm="aladd">+ Add alarm</button></div></div>
     ${gcalSection()}
-    <div class="btn-row"><button class="btn" type="button" data-rm="save">Save</button></div>`, () => { sheetOpen = false; });
+    <div class="btn-row"><button class="btn" type="button" data-rm="save">Save</button></div>
+    <p class="small muted" id="rmVer"></p>`, () => { sheetOpen = false; });
+  try{ caches.keys().then(k => { const v = k.find(x => /^azel-planner-v\d+/.test(x)); const el = $("rmVer"); if(el && v) el.textContent = "App version: " + v.replace("azel-planner-", ""); }); }catch(e){}
 }
 function copyText(t){
   if(navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
