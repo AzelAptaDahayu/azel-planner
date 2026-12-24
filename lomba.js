@@ -182,6 +182,14 @@ css.textContent = `
 `;
 document.head.appendChild(css);
 
+/* ---------- the building: 3D rooms in the new look (office.js), the pixel office below in the old look or when the pictures can't load ---------- */
+const nearFloor = k => workers(k).some(w => w.active && w.near);
+const O3 = () => window.__office3d && window.__office3d.on() ? window.__office3d : null;
+function office3dData(){
+  const W = workers(floor), sp = sapsSum(), T = tasks(), team = floor==="lomba";
+  return {k:floor, nama:floorOf(floor).nama, active:W.filter(w => w.active), done:W.filter(w => !w.active), wins:team ? W.filter(w => w.win).length : 0,
+    cards: team ? ["penulis","editor","reviewer","bos"].reduce((a,t) => { a[t] = T.filter(k => k.tahap===t).length; return a; }, {}) : null, certs:certs().length, saps:sp};
+}
 /* ---------- pixel office (top-down pixel art on a canvas, text and buttons as HTML on top) ---------- */
 const OW = 200; // logical canvas width in pixels; the canvas is scaled up with crisp pixels
 function bubbleFor(l){
@@ -273,6 +281,7 @@ function officeLayout(){
   return {F, W, team, active, done, desks, rowsA, yA, cellH, yB, yC, sofaY, loungeSeats, H, wins: F.k==="lomba" ? W.filter(w => w.win).length : 0};
 }
 function officeHTML(){
+  if(O3()) return O3().html(office3dData());
   const g = officeLayout(), F = g.F;
   const pc = (v, t) => (v/t*100).toFixed(2)+"%";
   const X = v => pc(v, OW), Y = v => pc(v, g.H);
@@ -314,12 +323,14 @@ function officeHTML(){
   return `<div class="lb-office" style="aspect-ratio:${OW}/${g.H}"><canvas class="lb-canvas" width="${OW}" height="${g.H}" aria-hidden="true"></canvas>${parts.join("")}</div>`;
 }
 function liftHTML(){
+  if(O3()) return O3().lift(FLOORS.map(f => ({k:f.k, nama:f.nama, near:nearFloor(f.k)})), floor);
   return `<div class="lb-lift" role="group" aria-label="Pindah kantor">${FLOORS.map((f,i) => `<button type="button" data-floor="${f.k}" aria-pressed="${floor===f.k}"><b>${i+1}</b>${esc(f.nama)}</button>`).join("")}</div>`;
 }
 
 /* drawing */
 let OFF = null;
 function startOffice(){
+  if(O3()){ O3().start(); return; }
   const cv = document.querySelector("#view-lomba .lb-canvas"); if(!cv) return;
   if(OFF) cancelAnimationFrame(OFF.raf);
   OFF = {cv, ctx:cv.getContext("2d"), g:officeLayout(), t:0, last:0, raf:0};
@@ -567,7 +578,7 @@ function tasksHTML(){
 function render(){
   const v = $("view-lomba"); if(!v) return;
   seedOnce();
-  const sig = JSON.stringify([mode, floor, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId,sapsUnsur(c),sapsPoin(c)]), sapsTarget(), today(), gcCache.at, gcBusy, gcErr, gcOk(), arr(logDoc(floor).items).length, col("todos").filter(t => t.office===floor).map(t => [t.id,t.done,t.due]), gcClient()]);
+  const sig = JSON.stringify([mode, floor, O3() ? [O3().key(), FLOORS.map(f => nearFloor(f.k))] : 0, D.mode, col("lomba"), col("kantor"), floor==="kuliah" ? [col("courses"), col("todos").map(t => [t.label,t.due,t.done])] : 0, col("lombatasks").map(t => [t.id,t.tahap,t.judul,t.lombaId]), col("certs").map(c => [c.id,c.lombaId,c.itemId,sapsUnsur(c),sapsPoin(c)]), sapsTarget(), today(), gcCache.at, gcBusy, gcErr, gcOk(), arr(logDoc(floor).items).length, col("todos").filter(t => t.office===floor).map(t => [t.id,t.done,t.due]), gcClient()]);
   const dot = $("lombaDot"); if(dot) dot.hidden = !col("lomba").some(nearDl);
   if(sig===lastSig) return; lastSig = sig;
   if(OFF){ cancelAnimationFrame(OFF.raf); OFF = null; }

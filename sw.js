@@ -1,6 +1,6 @@
 // Offline support: keeps the app itself on the device so it opens without internet.
 // Your planner data is kept offline separately by Firebase.
-const VERSION = "azel-planner-v52";
+const VERSION = "azel-planner-v53";
 const SHELL = [
   "./",
   "./index.html",
@@ -18,6 +18,7 @@ const SHELL = [
   "./present.js",
   "./followups.js",
   "./daily.js",
+  "./office.js",
   "./lomba.js",
   "./practice.js",
   "./wordtap.js",
@@ -30,11 +31,13 @@ const SHELL = [
   "./apple-touch-icon.png"
 ];
 
-// The 3D pictures (Pita, her room, the icons). They only change together with VERSION, so the saved copy is always right.
+// The 3D pictures (Pita, her room, the icons, the Lomba offices). They only change together with VERSION, so the saved copy is always right.
 const ART = [
   ...["garden", "garden-late", "room-day", "room-evening", "room-late", "room-night"],
   ...["angry", "asking", "bow", "confused", "happy", "love", "normal", "sad", "strict", "surprised", "thinking"].map(n => "pita-" + n),
-  ...["again", "basket", "bell", "books", "bubble", "bus", "calendar", "cards", "chess", "clock", "cloud", "cup", "grid", "headset", "home", "letters", "mail", "math", "mic", "moon", "nophone", "pencil", "piggy", "present", "shoe", "sun", "timer", "todo", "trophy"].map(n => "ic-" + n)
+  ...["again", "basket", "bell", "books", "bubble", "bus", "calendar", "cards", "chess", "clock", "cloud", "cup", "grid", "headset", "home", "letters", "mail", "math", "mic", "moon", "nophone", "pencil", "piggy", "present", "shoe", "sun", "timer", "todo", "trophy", "career", "bulb", "surf", "globe", "coins"].map(n => "ic-" + n),
+  // the Lomba offices: wall and sofas per office, floor, team rug and people for all, by day and in the evening
+  ...["top", "lounge"].flatMap(r => ["lomba", "karier", "kuliah", "ukm", "kandui", "belajar", "cuan"].map(o => r + "-" + o)).concat("floor", "team", "parts").flatMap(n => ["of-" + n + "-day", "of-" + n + "-eve"])
 ].map(n => "./art/" + n + ".webp");
 
 self.addEventListener("install", event => {

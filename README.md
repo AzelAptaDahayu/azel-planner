@@ -26,7 +26,7 @@ Open your private planner link once on each device. Or, on a device that already
 | --- | --- |
 | `index.html` | The main page: Today, to-dos, courses, calendar, focus, money. Holds both looks (new: Pita's room, old: classic) |
 | `room.js`, `room.css` | The new look (Dec 2026): 15 menus in 5 places, Pita's room and garden on Today, habits, bedtime screen. Each device can go back to the old look in More, or in Devices & sync |
-| `art/` | 3D pictures made in Blender: Pita's body per mood, her room in 4 lights, the garden, icons. The scripts that make them are in `art/src` |
+| `art/` | 3D pictures made in Blender: Pita's body per mood, her room in 4 lights, the garden, icons, the Lomba offices (`of-...`). The scripts that make them are in `art/src` |
 | `manifest.webmanifest`, `*.png` | Home-screen name and icons |
 | `sw.js` | Lets the app open without internet |
 | `ielts.js`, `pita.js` | IELTS menu and Pita, the animated tutor |
@@ -36,7 +36,8 @@ Open your private planner link once on each device. Or, on a device that already
 | `pitachess.js` | Chess against Pita |
 | `present.js` | Present: memorise a talk by typing the gaps, then saying each sentence (speech check) |
 | `followups.js` | Emails: Pita watches your starred Gmail (read-only) and pops up when a guest needs you |
-| `lomba.js` | Lomba: 7-floor office building (Lomba, Karier, Kuliah, UKM, Kandui, Beasiswa, Cuan) in pixel art, competition tracker table, task cards with AI Editor, Reviewer and Bos (same Gemini key as Pita), and Lemari Sertifikat. Certificate files are stored in the `certfiles` collection |
+| `office.js` | The Lomba offices in 3D for the new look: one big square room per office, seen from the front. Workers, desks, team, sofa and cabinets are placed from the Lomba data, so any number fits. 3 desks in a row on phone and upright iPad, 5 on wide screens, day and evening light |
+| `lomba.js` | Lomba: 7-floor office building (Lomba, Karier, Kuliah, UKM, Kandui, Beasiswa, Cuan; drawn in 3D by `office.js`, in pixel art in the old look), competition tracker table, task cards with AI Editor, Reviewer and Bos (same Gemini key as Pita), and Lemari Sertifikat. Certificate files are stored in the `certfiles` collection |
 | `daily.js` | Today's English mission: 5 academic words a day, review, speaking with Pita using the words, one lesson; Chess locks until done |
 | `practice.js` | Practise feedback: say the band 9 answer, type the band 9 paragraph, redo wrong Reading/Listening questions, shadow the Listening recording |
 | `wordtap.js` | Tap any English word (IELTS, daily mission, practice, Grammar, Writing): Indonesian meaning, word class, pronunciation, translate the sentence, + Add to My words |
