@@ -77,25 +77,29 @@ const CLAY_INK = "#43303B";
 // one body picture per mood, kept so moods switch without waiting for the network
 const PICS = {};
 function warm(){ MOODS.concat("bow").forEach(m => { if(!PICS[m]){ const i = new Image(); i.decoding = "async"; i.src = "art/pita-"+m+".webp"; PICS[m] = i; } }); }
+// true once the picture is really here (read from an ordinary Image: some browsers never send "load" for a picture inside an SVG)
+const ready = m => { const i = PICS[m]; return !!i && i.complete && i.naturalWidth > 0; };
 const ell = (x,y,rx,ry) => `M${f(x-rx)} ${f(y)}a${f(rx)} ${f(ry)} 0 1 0 ${f(2*rx)} 0a${f(rx)} ${f(ry)} 0 1 0 ${f(-2*rx)} 0Z`;
 
+let made = 0;
 function create(el, opts){
   opts = opts || {};
+  const uid = "pita" + (++made);   // own gradient names: a shared one stops working when the first Pita on the page is hidden
   const CLAY = !opts.flat && document.documentElement.classList.contains("room");
   const FI = CLAY ? CLAY_INK : INK, DY = CLAY ? 20 : 0; // the clay body stands on the ground, so she sits a little lower in her frame
   if(CLAY) warm();
   el.innerHTML = `<svg viewBox="0 0 200 224" class="pita-svg" role="img" aria-label="Pita">
-    <defs>${CLAY ? `<radialGradient id="pitaBlush"><stop offset="0" stop-color="#F2668F" stop-opacity=".95"/><stop offset=".55" stop-color="#F2668F" stop-opacity=".55"/><stop offset="1" stop-color="#F2668F" stop-opacity="0"/></radialGradient><radialGradient id="pitaFloor"><stop offset="0" stop-color="#7A3350" stop-opacity=".62"/><stop offset=".55" stop-color="#7A3350" stop-opacity=".34"/><stop offset="1" stop-color="#7A3350" stop-opacity="0"/></radialGradient>` : ""}<radialGradient id="pitaGlow"><stop offset="0" stop-color="#F8C9D7" stop-opacity="0.95"/><stop offset="0.6" stop-color="#F8C9D7" stop-opacity="0.35"/><stop offset="1" stop-color="#F8C9D7" stop-opacity="0"/></radialGradient></defs>
-    <ellipse data-p="shadow" cx="100" cy="${CLAY ? 187 : 196}" rx="46" ry="7" fill="${CLAY ? "url(#pitaFloor)" : INK}" opacity="0.08"/>
+    <defs>${CLAY ? `<radialGradient id="${uid}b"><stop offset="0" stop-color="#F2668F" stop-opacity=".95"/><stop offset=".55" stop-color="#F2668F" stop-opacity=".55"/><stop offset="1" stop-color="#F2668F" stop-opacity="0"/></radialGradient><radialGradient id="${uid}f"><stop offset="0" stop-color="#7A3350" stop-opacity=".62"/><stop offset=".55" stop-color="#7A3350" stop-opacity=".34"/><stop offset="1" stop-color="#7A3350" stop-opacity="0"/></radialGradient>` : ""}<radialGradient id="${uid}g"><stop offset="0" stop-color="#F8C9D7" stop-opacity="0.95"/><stop offset="0.6" stop-color="#F8C9D7" stop-opacity="0.35"/><stop offset="1" stop-color="#F8C9D7" stop-opacity="0"/></radialGradient></defs>
+    <ellipse data-p="shadow" cx="100" cy="${CLAY ? 187 : 196}" rx="46" ry="7" fill="${CLAY ? `url(#${uid}f)` : INK}" opacity="0.08"/>
     <g data-p="bars" opacity="0"></g>
     <g transform="translate(0 ${DY})">
-    <circle data-p="glow" cx="100" cy="112" r="70" fill="url(#pitaGlow)" opacity="0"/>
+    <circle data-p="glow" cx="100" cy="112" r="70" fill="url(#${uid}g)" opacity="0"/>
     <g data-p="rig">
       <path data-p="body" stroke-width="5" stroke-linejoin="round"/>
       ${CLAY ? '<g data-p="clay"></g>' : ""}
       <ellipse data-p="shine" rx="13" ry="7" fill="#fff" opacity="0.45"/>
       <g data-p="face">
-        ${CLAY ? '<ellipse data-p="blushL" rx="8.6" ry="5.4" fill="url(#pitaBlush)"/><ellipse data-p="blushR" rx="8.6" ry="5.4" fill="url(#pitaBlush)"/>' : '<ellipse data-p="blushL" rx="7" ry="4" fill="#F4AFC4"/><ellipse data-p="blushR" rx="7" ry="4" fill="#F4AFC4"/>'}
+        ${CLAY ? `<ellipse data-p="blushL" rx="8.6" ry="5.4" fill="url(#${uid}b)"/><ellipse data-p="blushR" rx="8.6" ry="5.4" fill="url(#${uid}b)"/>` : '<ellipse data-p="blushL" rx="7" ry="4" fill="#F4AFC4"/><ellipse data-p="blushR" rx="7" ry="4" fill="#F4AFC4"/>'}
         <path data-p="eyeL"/><path data-p="eyeR"/>
         <circle data-p="hlL" r="${CLAY ? 1.75 : 1.6}" fill="#fff"/><circle data-p="hlR" r="${CLAY ? 1.75 : 1.6}" fill="#fff"/>
         <path data-p="browL" fill="none" stroke="${FI}" stroke-width="${CLAY ? 2.8 : 3}" stroke-linecap="round"/><path data-p="browR" fill="none" stroke="${FI}" stroke-width="${CLAY ? 2.8 : 3}" stroke-linecap="round"/>
@@ -128,7 +132,7 @@ function create(el, opts){
     hop:{y:0, v:0, crouch:0, power:0}, nextHop:1.2, wander:[0,0], nextWander:1.5,
     blinkAt:1.8, blinkT:-1, dbl:false, hearts:[], lastHeart:0, puffs:[], lastPuff:0,
     beat:0, lastSpeakPeak:0, talkSeed:Math.random()*10,
-    pics:{}, top:null, solid:false, foot:Sp(FOOT[m0])};
+    pics:{}, top:null, solid:false, ribbon:false, foot:Sp(FOOT[m0])};
   let raf = 0;
   // clay body: put the mood's picture on top and fade it in; the one below stays until the new one is solid
   function clayBody(m, dt){
@@ -137,11 +141,10 @@ function create(el, opts){
       const im = document.createElementNS("http://www.w3.org/2000/svg", "image");
       [["x",-75.4],["y",-75.4],["width",150.8],["height",150.8],["opacity",0]].forEach(([k,v]) => im.setAttribute(k, v));
       c = S.pics[m] = {el:im, ok:false, o:0};
-      im.addEventListener("load", () => { c.ok = true; }); im.addEventListener("error", () => { c.bad = true; });
       im.setAttribute("href", "art/pita-"+m+".webp");
       E.clay.appendChild(im);
     }
-    if(!c.ok) return;
+    if(!c.ok){ if(!ready(m)) return; c.ok = true; }
     if(S.top !== m){ S.top = m; E.clay.appendChild(c.el); c.el.style.display = ""; c.o = S.solid ? 0.02 : 1; }
     if(c.o < 1 || !S.solid){
       c.o = RM ? 1 : Math.min(1, c.o + dt*7); c.el.setAttribute("opacity", f(c.o));
@@ -151,7 +154,6 @@ function create(el, opts){
       }
     }
   }
-  if(CLAY){ const b = E.bowpic; b.addEventListener("load", () => { b.setAttribute("opacity", "1"); E.bowline.style.display = "none"; }); b.setAttribute("href", "art/pita-bow.webp"); }
 
   function impulse(kind){
     if(RM) return;
@@ -271,7 +273,7 @@ function create(el, opts){
     const SC = 58, bx = S.x.x, by = S.y.x + S.hop.y, sx = clamp(S.sx.x, 0.6, 1.5), sy = clamp(S.sy.x, 0.6, 1.5);
     // squash and stretch from her bottom, so she stays "on the ground"
     E.rig.setAttribute("transform", `translate(${f(100+bx)} ${f(166+by)}) rotate(${f(S.tilt.x)}) scale(${f(sx)} ${f(sy)}) translate(0 ${f(CLAY ? S.foot.x - 54 : -54)})`);
-    if(CLAY) clayBody(m, dtAll);
+    if(CLAY){ clayBody(m, dtAll); if(!S.ribbon && S.solid && ready("bow")){ S.ribbon = true; E.bowpic.setAttribute("opacity", "1"); E.bowline.style.display = "none"; } }
     if(!S.solid){ E.body.setAttribute("d", pathD(S.pts.map(p => [p.x*SC, p.y*SC])));
     E.body.setAttribute("fill", rgb(S.fill)); E.body.setAttribute("stroke", rgb(S.stroke)); }
     E.shine.setAttribute("cx", f(-24 + S.lx.x*0.4)); E.shine.setAttribute("cy", f(-30 + S.ly.x*0.3)); E.shine.setAttribute("transform", `rotate(-28 ${f(-24)} ${f(-30)})`);

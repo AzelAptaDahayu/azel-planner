@@ -54,6 +54,7 @@ input[type="checkbox"]{accent-color:var(--rose)}
 .okb{position:absolute;right:-3px;top:-3px;width:24px;height:24px;border-radius:50%;background:#1F7A4F;display:grid;place-items:center}
 .okb svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}
 
+.ic,.sc-pic,.bed-room img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* ---------- frame: 5 places at the bottom (phone) or on the left (iPad, laptop) ---------- */
 nav.tabs{display:none}
 .wrap{max-width:none;padding:0 0 calc(var(--navh) + 34px + env(safe-area-inset-bottom, 0px));gap:0;min-height:100vh}
