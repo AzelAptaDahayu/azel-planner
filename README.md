@@ -24,7 +24,9 @@ Open your private planner link once on each device. Or, on a device that already
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The whole app |
+| `index.html` | The main page: Today, to-dos, courses, calendar, focus, money. Holds both looks (new: Pita's room, old: classic) |
+| `room.js`, `room.css` | The new look (Dec 2026): 15 menus in 5 places, Pita's room and garden on Today, habits, bedtime screen. Each device can go back to the old look in More, or in Devices & sync |
+| `art/` | 3D pictures made in Blender: Pita's body per mood, her room in 4 lights, the garden, icons. The scripts that make them are in `art/src` |
 | `manifest.webmanifest`, `*.png` | Home-screen name and icons |
 | `sw.js` | Lets the app open without internet |
 | `ielts.js`, `pita.js` | IELTS menu and Pita, the animated tutor |

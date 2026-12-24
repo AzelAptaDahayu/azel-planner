@@ -1,6 +1,6 @@
 // Offline support: keeps the app itself on the device so it opens without internet.
 // Your planner data is kept offline separately by Firebase.
-const VERSION = "azel-planner-v50";
+const VERSION = "azel-planner-v51";
 const SHELL = [
   "./",
   "./index.html",
@@ -22,16 +22,27 @@ const SHELL = [
   "./practice.js",
   "./wordtap.js",
   "./reminders.js",
+  "./room.js",
+  "./room.css",
   "./push-worker.js",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png"
 ];
 
+// The 3D pictures (Pita, her room, the icons). They only change together with VERSION, so the saved copy is always right.
+const ART = [
+  ...["garden", "garden-late", "room-day", "room-evening", "room-late", "room-night"],
+  ...["angry", "asking", "bow", "confused", "happy", "love", "normal", "sad", "strict", "surprised", "thinking"].map(n => "pita-" + n),
+  ...["again", "basket", "bell", "books", "bubble", "bus", "calendar", "cards", "chess", "clock", "cloud", "cup", "grid", "headset", "home", "letters", "mail", "math", "mic", "moon", "nophone", "pencil", "piggy", "present", "shoe", "sun", "timer", "todo", "trophy"].map(n => "ic-" + n)
+].map(n => "./art/" + n + ".webp");
+
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(VERSION)
-      .then(c => c.addAll(SHELL.map(u => new Request(u, {cache: "reload"}))))
+      .then(c => c.addAll(SHELL.map(u => new Request(u, {cache: "reload"})))
+        // one missing picture must never block an update
+        .then(() => Promise.all(ART.map(u => fetch(new Request(u, {cache: "reload"})).then(r => r.ok ? c.put(u, r) : null).catch(() => null)))))
       .then(() => self.skipWaiting())
   );
 });
@@ -49,6 +60,15 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.hostname === "firestore.googleapis.com" || url.hostname === "generativelanguage.googleapis.com") return;
+
+  // Pictures: saved copy first, so moods and lights change at once, also on slow internet.
+  if (url.origin === self.location.origin && url.pathname.includes("/art/")) {
+    event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+      return res;
+    })));
+    return;
+  }
 
   // The app's own files: always try the newest version first, use the saved copy when offline.
   if (url.origin === self.location.origin) {

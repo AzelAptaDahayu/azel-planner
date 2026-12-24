@@ -9,6 +9,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+/* Which look: "room" (Pita's room, Dec 2026) or "classic" (the old one). Set before anything is drawn, so nothing flashes. */
+(function(){ var l = "room"; try{ if(localStorage.getItem("azel-look") === "classic" || sessionStorage.getItem("azel-look-once") === "classic") l = "classic"; }catch(e){} var h = document.documentElement; h.classList.add(l); h.dataset.view = "today"; })();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Azel Planner">
@@ -716,7 +720,15 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
 .toast:not([hidden]){animation:toastIn .42s cubic-bezier(.2,.9,.3,1.25) both}
 .check.popping{animation:pop .4s cubic-bezier(.34,1.56,.64,1)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+/* Two looks share this page. The new one (Pita's room) lives in room.css and room.js. */
+html:not(.room) .only-room{display:none!important}
+.today-a,.today-b{display:contents}
+html:not(.room) #view-today > *, html:not(.room) .today-a > *, html:not(.room) .today-b > *{order:9}
+html:not(.room) #dailyCard{order:1} html:not(.room) #remindCard{order:2} html:not(.room) #nowCard{order:3} html:not(.room) #classCheck{order:4}
+html:not(.room) #missNotice{order:5} html:not(.room) #dueCard{order:6} html:not(.room) #mailCard{order:7} html:not(.room) #anchorSection{order:8}
 </style>
+<link rel="stylesheet" href="room.css" id="roomCss" onerror="document.documentElement.classList.replace('room','classic')">
+<script>if(document.documentElement.classList.contains("classic")) document.getElementById("roomCss").media = "not all";</script>
 </head>
 <body>
 <div class="wrap" id="app">
@@ -729,11 +741,14 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
     <div class="hdr-right"><button class="syncbtn" type="button" data-act="sync" aria-label="Devices and sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.4 4.4 0 0 0 7 18Z"/></svg><span id="syncLbl">Sync</span></button>
     <div class="clock" id="clock">--:--</div></div>
   </header>
+  <div class="subbar only-room" id="subBar" hidden></div>
 
   <!-- TODAY -->
   <section id="view-today" class="section" style="gap:20px">
-    <div class="card dm-card" id="dailyCard"></div>
-    <div class="card rm-card" id="remindCard"></div>
+    <div class="scene only-room" id="scene" data-light="day">
+      <div class="scene-box" id="sceneBox"><div class="scene-pics" id="scenePics"></div><div class="doors" id="doors"></div><div class="scene-pita" id="scenePita"></div><button class="scene-say" type="button" id="sceneSay" hidden></button></div>
+    </div>
+    <div class="today-a">
     <div class="now" id="nowCard">
       <div class="label">Now</div>
       <div class="title" id="nowTitle">Loading…</div>
@@ -743,30 +758,40 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
       <div class="btn-row" id="nowActs"></div>
       <div class="next" id="nowNext"></div>
     </div>
-
-    <div class="card classcheck" id="classCheck" hidden></div>
-
-    <div class="notice" id="missNotice" hidden></div>
-
+    <div class="card only-room" id="laterCard"></div>
     <div class="card" id="dueCard"></div>
-
     <div class="card mf-card" id="mailCard" hidden></div>
-
-    <div class="section">
+    </div>
+    <div class="today-b">
+    <div class="card dm-card" id="dailyCard"></div>
+    <div class="card only-room" id="engCard"></div>
+    <div class="card only-room" id="habitCard"></div>
+    <div class="card classcheck" id="classCheck" hidden></div>
+    <div class="notice" id="missNotice" hidden></div>
+    <div class="card rm-card" id="remindCard"></div>
+    <div class="section" id="anchorSection">
       <div class="section-head"><h2>Daily anchors</h2><span class="muted mono" id="anchorCount"></span></div>
       <div class="card anchors" id="anchors"></div>
     </div>
+    </div>
 
-    <div class="section">
+    <div class="section" id="ttSection">
       <div class="section-head"><h2>Timetable</h2><button class="btn small yellowbtn" type="button" data-act="chg">Change schedule</button></div>
       <div class="weekbar"><button class="arrow" type="button" data-act="wk" data-d="-1" aria-label="Previous week">‹</button><b id="weekLabel"></b><button class="arrow" type="button" data-act="wk" data-d="1" aria-label="Next week">›</button></div>
       <div class="chips" id="chips" role="group" aria-label="Choose a day"></div>
       <div class="changes" id="changes"></div>
       <div id="dayNotes"></div>
+      <button class="linkbtn only-room" type="button" id="ttPast" hidden></button>
       <div class="timeline" id="timeline"></div>
       <div class="legend" id="legend"></div>
     </div>
   </section>
+
+  <!-- THE 4 PLACES of the new look (filled by room.js) -->
+  <section id="view-plan" class="section hub" hidden></section>
+  <section id="view-english" class="section hub" hidden></section>
+  <section id="view-study" class="section hub" hidden></section>
+  <section id="view-more" class="section hub" hidden></section>
 
   <!-- TO-DO -->
   <!-- FOLLOW-UPS (filled by followups.js) -->
@@ -1025,6 +1050,7 @@ nav.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000
   </section>
 </div>
 
+<nav class="places only-room" id="places" aria-label="Places"></nav>
 <nav class="tabs" role="tablist" aria-label="Sections">
   <span class="tabpill" id="tabPill" aria-hidden="true"></span>
   <button role="tab" id="tab-today" aria-selected="true" data-v="today" type="button">
@@ -1368,6 +1394,9 @@ function syncSheet(){
     <div class="btn-row"><button class="btn small ghost" type="button" data-act="export">Download backup</button><button class="btn small ghost" type="button" data-act="import">Import backup</button></div>
     <input type="file" id="impIn" accept=".json,application/json" hidden>
     <div class="notice" id="impMsg" hidden></div>
+    <h3>Look</h3>
+    ${ROOM ? `<p class="small">You're using Pita's room. Your data is the same in both looks.</p><div class="btn-row"><button class="btn small ghost" type="button" data-act="look" data-v="classic">Use the old look on this device</button></div>`
+      : `<p class="small">You're using the old look on this device.</p><div class="btn-row"><button class="btn small" type="button" data-act="look" data-v="room">Go to Pita's room</button></div>`}
     ${D.code ? `<div><button class="linkbtn" type="button" data-act="disconnect">Disconnect this device</button></div>` : ""}`);
   if(link && typeof window.qrcode==="function"){
     try{ const q = window.qrcode(0, "M"); q.addData(link); q.make(); $("qrBox").innerHTML = q.createSvgTag({cellSize:4, margin:2, scalable:true}); }
@@ -1555,20 +1584,26 @@ function ideaAttrs(date, b){
 }
 
 /* ================= tabs ================= */
+const ROOM = document.documentElement.classList.contains("room");
+// the new look groups the 15 menus into 5 places; each place has its own page
+const HUBS = ROOM ? ["plan","english","study","more"] : [];
 let view = "today";
 const VIEWS = ["today","todo","followups","courses","cal","lomba","ielts","vocab","grammar","writing","present","math","focus","money","chess"];
 let RM = false; try{ RM = matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){}
+const ORDER = ROOM ? ["today","plan","todo","cal","followups","english","ielts","vocab","grammar","writing","study","courses","focus","present","math","more","lomba","money","chess"] : VIEWS;
 let lastIdx = 0;
 function moveTabPill(){
   const b = $("tab-"+view), pill = $("tabPill"); if(!b || !pill) return;
   pill.style.width = b.offsetWidth+"px"; pill.style.top = b.offsetTop+"px"; pill.style.height = b.offsetHeight+"px"; pill.style.transform = "translateX("+b.offsetLeft+"px)";
 }
 function show(v){
-  const idx = VIEWS.indexOf(v), dir = idx >= lastIdx ? 1 : -1, same = v===view;
+  const idx = ORDER.indexOf(v), dir = idx >= lastIdx ? 1 : -1, same = v===view;
   lastIdx = idx; view = v;
   VIEWS.forEach(x => { $("view-"+x).hidden = x!==v; $("tab-"+x).setAttribute("aria-selected", x===v ? "true" : "false"); });
-  moveTabPill();
-  try{ $("tab-"+v).scrollIntoView({block:"nearest", inline:"center", behavior: RM ? "auto" : "smooth"}); }catch(e){}
+  HUBS.forEach(x => { $("view-"+x).hidden = x!==v; });
+  document.documentElement.dataset.view = v;
+  if(!ROOM){ moveTabPill(); try{ $("tab-"+v).scrollIntoView({block:"nearest", inline:"center", behavior: RM ? "auto" : "smooth"}); }catch(e){} }
+  document.dispatchEvent(new CustomEvent("planner-view", {detail:{view:v, same}}));
   window.scrollTo(0,0);
   if(!same && !RM){ try{ $("view-"+v).animate([{opacity:0, transform:"translateX("+(dir*26)+"px)"}, {opacity:1, transform:"none"}], {duration:380, easing:"cubic-bezier(.2,.85,.25,1)"}); }catch(e){} }
 }
@@ -1667,7 +1702,7 @@ function renderNow(){
   const h = now.getHours();
   $("greet").textContent = h<12 ? "Good morning, Azel" : h<15 ? "Good afternoon, Azel" : h<19 ? "Good evening, Azel" : "Good night soon, Azel";
   const list = blocksFor(t); const i = findBlock(list, Math.floor(minsF));
-  if(i<0){ $("nowTitle").textContent = "Free time"; return; }
+  if(i<0){ $("nowTitle").textContent = "Free time"; if(window.__roomNow) window.__roomNow(null, 0, list); return; }
   const b = list[i]; const a = toMin(b.s), z = toMin(b.e);
   $("nowCard").style.setProperty("--tc", tc(b.type));
   $("nowTitle").textContent = b.title;
@@ -1677,10 +1712,12 @@ function renderNow(){
   $("nowBar").style.width = Math.min(100, Math.max(0, (minsF-a)/(z-a)*100))+"%";
   $("nowRange").textContent = b.s+" – "+(b.e==="24:00" ? "05:00" : b.e);
   const left = Math.ceil(z-minsF);
-  $("nowLeft").textContent = left>=60 ? Math.floor(left/60)+" h "+(left%60)+" min left" : left+" min left";
+  $("nowLeft").textContent = left>=60 ? Math.floor(left/60)+" h "+(left%60)+" min left" : ROOM ? left+" minute"+(left===1 ? "" : "s")+" left" : left+" min left";
+  if(window.__roomNow) window.__roomNow(b, left, list);
   let acts = "";
   if(b.type==="study" && timer.mode==="idle") acts += `<button class="btn" type="button" data-act="startfocus" data-course="${b.course||""}">Start this study block</button>`;
   if(ideaEligible(b)) acts += `<button class="btn yellowbtn" type="button" data-act="ideas" ${ideaAttrs(t,b)}>Ideas for this free time</button>`;
+  if(window.__roomActs) acts = window.__roomActs(b, acts, timer.mode);
   if(acts!==lastActs){ $("nowActs").innerHTML = acts; lastActs = acts; }
   // the next block that starts after now (not just the next one in the list)
   const nx = list.find(x => toMin(x.s) > minsF && x!==b) || blocksFor(ymd(new Date(now.getTime()+864e5))).find(x => toMin(x.s) >= 300);
@@ -1690,7 +1727,11 @@ let lastActs = null;
 
 
 /* ================= class check (campus / online / cancelled) ================= */
-function checkDate(){ const now = new Date(); return now.getHours() >= 18 ? ymd(new Date(now.getTime()+864e5)) : today(); }
+function checkDate(){
+  const now = new Date(), m = now.getHours()*60+now.getMinutes(), td = ROOM ? classRows(today()) : [];
+  const over = td.length>0 && td.every(r => toMin(r.e) <= m); // new look: once today's classes are over, ask about tomorrow
+  return now.getHours() >= 18 || over ? ymd(new Date(now.getTime()+864e5)) : today();
+}
 function classRows(date){
   const dow = parseYmd(date).getDay(); const rows = [];
   WEEK[dow].forEach(b => {
@@ -1705,6 +1746,7 @@ function classRows(date){
   });
   return rows.sort(byStart);
 }
+let ccOpen = false;
 function renderClassCheck(){
   const el = $("classCheck"); if(!el) return;
   const date = checkDate(); const rows = classRows(date);
@@ -1713,16 +1755,19 @@ function renderClassCheck(){
   const pp = plannerPrefs(); const ok = !!(pp.confirmed || {})[date];
   const isTom = date!==today();
   if(ok){
+    el.classList.toggle("cc-small", false); el.classList.toggle("cc-ok", true);
     el.innerHTML = `<div class="section-head"><span><b>${isTom ? "Tomorrow's" : "Today's"} classes confirmed</b> <span class="pos">✓</span></span><button class="linkbtn" type="button" data-act="unconfirm" data-date="${date}">Edit</button></div>`;
     return;
   }
+  el.classList.toggle("cc-ok", false);
   const chip = (r, m, label) => `<button type="button" data-act="modality" data-date="${date}" data-course="${r.course}" data-mode="${m}"${r.movedIn ? ` data-adj="${r.movedIn.id}"` : ""} aria-pressed="${r.mode===m}">${label}</button>`;
   el.innerHTML = `<div class="section-head"><div><div class="label">${isTom ? "Tomorrow · "+fmtD(date) : "Today"}</div><h2>Are your classes as usual?</h2></div></div>
     <p class="small muted">Tap what's really happening. The timetable and travel plan update by themselves.</p>
     ${rows.map(r => `<div class="cc-row"><div class="cc-info"><b>${esc(labelInfo(r.course).name)}</b><span class="small muted">${r.s}–${r.e}${r.movedIn ? " · moved here" : ""}</span></div>
       ${r.moved ? `<span class="small muted">Moved to ${fmtD(r.moved.newDate)}</span>` : `<div class="segs cc-segs">${chip(r,"campus","Campus")}${chip(r,"online","Online")}${r.movedIn ? "" : chip(r,"cancel","Cancelled")}</div>`}</div>`).join("")}
     <div class="section-head"><label class="small muted" for="travelSel">Travel time to campus</label><select id="travelSel" style="width:auto">${[15,20,30,45,60,75,90].map(v => `<option value="${v}"${v===(+pp.travel||45)?" selected":""}>${v} min</option>`).join("")}</select></div>
-    <button class="btn" type="button" data-act="confirmday" data-date="${date}">All correct</button>`;
+    <button class="btn" type="button" data-act="confirmday" data-date="${date}">${ROOM && !ccOpen ? "Yes, as usual" : "All correct"}</button>${ROOM && !ccOpen ? `<button class="btn ghost" type="button" data-act="ccmore">Some changed</button>` : ""}`;
+  el.classList.toggle("cc-small", ROOM && !ccOpen);
 }
 function setModality(date, course, mode, adjId){
   if(adjId){ const a = byId("adjust", adjId); if(a){ const c = Object.assign({}, a, {mode: mode==="online" ? "online" : "campus"}); put("adjust", c); } }
@@ -1766,7 +1811,7 @@ function renderAnchors(){
   if(blocksOn(day)>0) st.block = true;
   $("anchors").innerHTML = ANCHORS.map(([id,label,t]) => `<div class="anchor${st[id]?" done":""}"><input type="checkbox" id="a-${id}" ${st[id]?"checked":""}><label for="a-${id}">${label}</label><span class="mono">${t}</span></div>`).join("");
   $("anchorCount").textContent = ANCHORS.filter(a => st[a[0]]).length+" / "+ANCHORS.length;
-  ANCHORS.forEach(([id]) => $("a-"+id).addEventListener("change", ev => { const cur = Object.assign({}, byId("anchors", day) || {}, {id:day, d:day}); delete cur.updatedAt; cur[id] = ev.target.checked; put("anchors", cur); }));
+  ANCHORS.forEach(([id]) => $("a-"+id).addEventListener("change", ev => patch("anchors", day, {d:day, [id]:ev.target.checked})));
 }
 
 /* ================= TO-DO ================= */
@@ -1867,7 +1912,7 @@ function scheduleText(id){ const t = classTimes(id); return t.length ? t.map(x =
 function renderCourses(){
   if(openCourse && !isCourse(openCourse)) openCourse = null;
   $("courseHome").hidden = !!openCourse; $("courseDetail").hidden = !openCourse;
-  document.querySelectorAll(".saveinfo").forEach(el => { el.textContent = D.mode==="db" ? "Synced to all your devices." : D.mode==="local" ? "Saved on this device only. Tap Sync at the top to connect your devices." : ""; });
+  document.querySelectorAll(".saveinfo").forEach(el => { el.textContent = D.mode==="db" ? "Synced to all your devices." : D.mode==="local" ? ROOM ? "Saved on this device only. Open More, then Devices and sync, to connect your devices." : "Saved on this device only. Tap Sync at the top to connect your devices." : ""; });
   if(!openCourse){
     $("folders").innerHTML = courseList().map(c => {
       const p = PAL[c.color] || PAL.pink; const n = countsFor(c.id);
@@ -2325,7 +2370,9 @@ document.addEventListener("click", e => {
   switch(A){
     case "sync": syncSheet(); break;
     case "modality": setModality(el.dataset.date, el.dataset.course, el.dataset.mode, el.dataset.adj); break;
-    case "confirmday": { const c = Object.assign({}, plannerPrefs().confirmed || {}); c[el.dataset.date] = true; Object.keys(c).forEach(k => { if(k < cutoffDay(14)) delete c[k]; }); savePlannerPrefs({confirmed:c}); toast("Great. Have a good day!"); break; }
+    case "confirmday": { const c = Object.assign({}, plannerPrefs().confirmed || {}); c[el.dataset.date] = true; Object.keys(c).forEach(k => { if(k < cutoffDay(14)) delete c[k]; }); ccOpen = false; savePlannerPrefs({confirmed:c}); toast("Great. Have a good day!"); break; }
+    case "ccmore": ccOpen = true; renderClassCheck(); break;
+    case "look": try{ localStorage.setItem("azel-look", el.dataset.v==="classic" ? "classic" : "room"); sessionStorage.removeItem("azel-look-once"); }catch(err){} location.reload(); break;
     case "unconfirm": { const c = Object.assign({}, plannerPrefs().confirmed || {}); delete c[el.dataset.date]; savePlannerPrefs({confirmed:c}); break; }
     case "copylink": { const link = shareLink(); const box = $("linkBox");
       const fallback = () => { if(box){ box.focus(); box.select(); } toast("Link selected. Copy it from the box."); };
@@ -2424,7 +2471,7 @@ function renderAll(){
   setTimeout(() => {
     renderQueued = false;
     safe(fillSelects); safe(renderNow); safe(renderChips); safe(renderTimeline); safe(renderChanges); safe(renderDayNotes); safe(renderClassCheck); safe(renderDue);
-    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { if(window.__remindRender) window.__remindRender(); }); safe(() => { if(window.__lombaRender) window.__lombaRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); });
+    safe(renderTodo); safe(renderCourses); safe(renderCal); safe(renderAnchors); safe(renderStats); safe(renderSyncBtn); safe(() => { if(window.__ieltsRender) window.__ieltsRender(); }); safe(() => { if(window.__vocabRender) window.__vocabRender(); }); safe(() => { if(window.Learn) window.Learn.render(); }); safe(() => { if(window.__chessRender) window.__chessRender(); }); safe(() => { if(window.__presentRender) window.__presentRender(); }); safe(() => { if(window.__followupsRender) window.__followupsRender(); }); safe(() => { if(window.__dailyRender) window.__dailyRender(); }); safe(() => { if(window.__remindRender) window.__remindRender(); }); safe(() => { if(window.__lombaRender) window.__lombaRender(); }); safe(() => { const d = $("vocabDot"); if(d) d.hidden = !D.cols.vocab.some(w => !w.due || w.due <= today()); }); safe(() => { if(window.__roomRender) window.__roomRender(); });
   }, 0);
 }
 $("courseGuide").innerHTML = ["econ","macro","micro","mon","pub","urban"].map(k => `<div><b>${BUILTIN[k].name}</b><span>${esc(BUILTIN[k].how)}</span></div>`).join("") + `<div><b>Pancasila and PKn</b><span>${esc(GENERIC_HOW)}</span></div>`;
@@ -2440,7 +2487,8 @@ setInterval(() => {
   if(today()!==lastDay){ lastDay = today(); weekOff = 0; selDate = today(); renderAll(); renderAnchors(); renderStats(); }
 }, 5000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ renderAll(); paintTimer(); if(timer.mode==="focus") keepAwake(true); } });
-window.__plannerAPI = {$, esc, put, patch, blocksFor, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList};
+window.__plannerAPI = {$, esc, put, patch, blocksFor, del, byId, D, toast, openP, closeP, ymd, today, fmtD, fmtLong, field, twoTap, show, courseList,
+  findBlock, labelInfo, dueDate, tStatus, dueText, blocksOn, focusStreak:streak, toMin, renderAll, renderNow, openCourse: id => { show("courses"); openCourse = id; cTab = "todo"; renderCourses(); }};
 if("serviceWorker" in navigator && location.protocol==="https:") window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(e => console.warn("offline mode unavailable", e)); });
 })();
 </script>
@@ -2460,6 +2508,11 @@ if("serviceWorker" in navigator && location.protocol==="https:") window.addEvent
 <script src="practice.js"></script>
 <script src="wordtap.js"></script>
 <script src="reminders.js"></script>
+<script src="room.js"></script>
+<script>
+/* If the new look can't start on this device, open the old one instead of a half page. */
+if(document.documentElement.classList.contains("room") && !window.__roomReady){ try{ sessionStorage.setItem("azel-look-once", "classic"); location.reload(); }catch(e){} }
+</script>
 
 <script>
 (function(){

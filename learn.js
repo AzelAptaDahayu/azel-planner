@@ -67,6 +67,7 @@ const isDone = s => s==="passed" || s==="perfect";
 
 /* ---------- course view (the path) ---------- */
 const NODE_X = [0, 46, 70, 46, 0, -46, -70, -46];
+const openU = {};   // new look: which units are open (the current one opens by itself)
 function renderCourse(c){
   const v = $("view-"+c.id); if(!v) return;
   const p = prog(c.id), all = flat(c);
@@ -89,8 +90,9 @@ function renderCourse(c){
   c.units.forEach((u, ui) => {
     const ls = u.lessons, done = ls.filter(l => isDone(status(c, l))).length;
     const locked = status(c, ls[0])==="locked";
-    h += `<section class="lunit" style="--uc:${u.color||"var(--pink-soft)"};--ui:${u.ink||"var(--pink-ink)"}">
-      <div class="lunit-head"><div><div class="label">Unit ${ui+1}</div><h3>${esc(u.title)}</h3>${u.sub ? `<p class="small">${esc(u.sub)}</p>` : ""}</div>
+    const uk = c.id+"/"+ui, isOpen = openU[uk] != null ? openU[uk] : next ? ls.includes(next) : false;
+    h += `<section class="lunit${isOpen ? " open" : ""}" style="--uc:${u.color||"var(--pink-soft)"};--ui:${u.ink||"var(--pink-ink)"}">
+      <div class="lunit-head"${document.documentElement.classList.contains("room") ? ` data-lx="unit" data-c="${c.id}" data-u="${uk}" data-o="${isOpen ? 1 : ""}" role="button" tabindex="0" aria-expanded="${isOpen}"` : ""}><div><div class="label">Unit ${ui+1}</div><h3>${esc(u.title)}</h3>${u.sub ? `<p class="small">${esc(u.sub)}</p>` : ""}</div>
       <div class="lunit-side"><span class="small"><b>${done}</b>/${ls.length}</span>${done < ls.length ? `<button class="btn small ghost" type="button" data-lx="jump" data-c="${c.id}" data-u="${u.id}" title="Already know this? Pass a test (90%) to unlock the whole unit.">${locked ? "Jump here" : "Test out"}</button>` : `<button class="btn small ghost" type="button" data-lx="unitreview" data-c="${c.id}" data-u="${u.id}">Review</button>`}</div></div>
       <div class="lnodes">${ls.map(l => { const st = status(c, l), x = NODE_X[k++ % NODE_X.length];
         return `<div class="lnode-wrap" style="transform:translateX(${x}px)"><button class="lnode ${st}${next===l ? " next" : ""}" type="button" data-lx="open" data-c="${c.id}" data-l="${l.id}" aria-label="${esc(l.title)} (${st})">${st==="perfect" ? "★" : st==="passed" ? "✓" : st==="locked" ? "🔒" : esc(l.icon || String(ls.indexOf(l)+1))}</button><span class="lnode-t">${esc(l.title)}</span></div>`; }).join("")}</div></section>`;
@@ -254,6 +256,7 @@ document.addEventListener("click", async e => {
   const a = el.dataset.lx, c = COURSES[el.dataset.c];
   if(c && c.onAction && c.onAction(a, el)) return;
   switch(a){
+    case "unit": openU[el.dataset.u] = !el.dataset.o; renderCourse(c); break;
     case "open": openLesson(el.dataset.c, el.dataset.l); break;
     case "close": closeRun(); break;
     case "start": { const l = flat(c).find(x => x.id===el.dataset.l); R0 = {lid:l.id}; startRun(c.id, {kind:"lesson", lesson:l, lessons:[l], n:l.n || 8}); break; }
@@ -281,6 +284,7 @@ document.addEventListener("keydown", e => {
 window.Learn = {
   register(c){ COURSES[c.id] = c; try{ if(D.cols && D.cols.learn) renderCourse(c); }catch(e){ console.warn(e); } },
   render(){ Object.values(COURSES).forEach(c => { try{ renderCourse(c); }catch(e){ console.warn(e); } }); },
+  count(id){ const c = COURSES[id]; if(!c) return null; const all = flat(c); return {all:all.length, done:all.filter(l => isDone(status(c, l))).length}; },
   startItems(cid, items, title){ R0 = {}; startRun(cid, {kind:"review", items}); },
   tools:{shuffle, parseNum, check, normT, esc},
   _cur: () => R && R.cur

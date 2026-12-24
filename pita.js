@@ -1,6 +1,8 @@
 /* Pita: the planner's animated tutor character.
    A pastel jelly body that morphs between shapes, a dot face, and a ribbon on her head.
    All motion runs on small springs, so she squashes, overshoots and settles like a soft toy.
+   In the new look (html.room) her body and ribbon are pictures made in Blender (art/pita-*.webp, one per mood)
+   and only the face is drawn live on top, so she still blinks, talks, hops and squashes. If a picture can't load, the drawn body stays.
    Pita.create(el) -> {mood(name), state("idle"|"listen"|"speak"|"think"), level(0..1), poke(), destroy()} */
 (function(){
 "use strict";
@@ -49,6 +51,8 @@ function sample(fn, t){
   return pts.map(p => [(p[0]-cx)*s, -(p[1]-cy)*s]); // y down for SVG
 }
 const CACHE = {}; MOODS.forEach(m => { if(m!=="angry") CACHE[m] = sample(SHAPES[m]); });
+// how far each shape has to move down so its bottom touches the ground (clay look)
+const FOOT = {}; MOODS.forEach(m => { const ps = CACHE[m] || sample(SHAPES[m], 0); FOOT[m] = 54 - Math.max.apply(null, ps.map(p => p[1]))*58; });
 const f = n => n.toFixed(2);
 function pathD(P){
   const n = P.length; let d = "M"+f(P[0][0])+" "+f(P[0][1]);
@@ -69,34 +73,47 @@ function step(s, target, k, c, dt){ s.v += (k*(target - s.x) - c*s.v)*dt; s.x +=
 // smooth pseudo-random wiggle in about -1..1
 const wig = (t, seed) => (Math.sin(t*1.7+seed) + Math.sin(t*2.9+seed*2.3)*0.6 + Math.sin(t*4.3+seed*0.7)*0.3)/1.9;
 
+const CLAY_INK = "#43303B";
+// one body picture per mood, kept so moods switch without waiting for the network
+const PICS = {};
+function warm(){ MOODS.concat("bow").forEach(m => { if(!PICS[m]){ const i = new Image(); i.decoding = "async"; i.src = "art/pita-"+m+".webp"; PICS[m] = i; } }); }
+const ell = (x,y,rx,ry) => `M${f(x-rx)} ${f(y)}a${f(rx)} ${f(ry)} 0 1 0 ${f(2*rx)} 0a${f(rx)} ${f(ry)} 0 1 0 ${f(-2*rx)} 0Z`;
+
 function create(el, opts){
   opts = opts || {};
-  el.innerHTML = `<svg viewBox="0 0 200 224" class="pita-svg" role="img" aria-label="Pita, your IELTS tutor">
-    <defs><radialGradient id="pitaGlow"><stop offset="0" stop-color="#F8C9D7" stop-opacity="0.95"/><stop offset="0.6" stop-color="#F8C9D7" stop-opacity="0.35"/><stop offset="1" stop-color="#F8C9D7" stop-opacity="0"/></radialGradient></defs>
-    <circle data-p="glow" cx="100" cy="112" r="70" fill="url(#pitaGlow)" opacity="0"/>
-    <ellipse data-p="shadow" cx="100" cy="196" rx="46" ry="7" fill="${INK}" opacity="0.08"/>
+  const CLAY = !opts.flat && document.documentElement.classList.contains("room");
+  const FI = CLAY ? CLAY_INK : INK, DY = CLAY ? 20 : 0; // the clay body stands on the ground, so she sits a little lower in her frame
+  if(CLAY) warm();
+  el.innerHTML = `<svg viewBox="0 0 200 224" class="pita-svg" role="img" aria-label="Pita">
+    <defs>${CLAY ? `<radialGradient id="pitaBlush"><stop offset="0" stop-color="#F2668F" stop-opacity=".95"/><stop offset=".55" stop-color="#F2668F" stop-opacity=".55"/><stop offset="1" stop-color="#F2668F" stop-opacity="0"/></radialGradient><radialGradient id="pitaFloor"><stop offset="0" stop-color="#7A3350" stop-opacity=".62"/><stop offset=".55" stop-color="#7A3350" stop-opacity=".34"/><stop offset="1" stop-color="#7A3350" stop-opacity="0"/></radialGradient>` : ""}<radialGradient id="pitaGlow"><stop offset="0" stop-color="#F8C9D7" stop-opacity="0.95"/><stop offset="0.6" stop-color="#F8C9D7" stop-opacity="0.35"/><stop offset="1" stop-color="#F8C9D7" stop-opacity="0"/></radialGradient></defs>
+    <ellipse data-p="shadow" cx="100" cy="${CLAY ? 187 : 196}" rx="46" ry="7" fill="${CLAY ? "url(#pitaFloor)" : INK}" opacity="0.08"/>
     <g data-p="bars" opacity="0"></g>
+    <g transform="translate(0 ${DY})">
+    <circle data-p="glow" cx="100" cy="112" r="70" fill="url(#pitaGlow)" opacity="0"/>
     <g data-p="rig">
       <path data-p="body" stroke-width="5" stroke-linejoin="round"/>
+      ${CLAY ? '<g data-p="clay"></g>' : ""}
       <ellipse data-p="shine" rx="13" ry="7" fill="#fff" opacity="0.45"/>
       <g data-p="face">
-        <ellipse data-p="blushL" rx="7" ry="4" fill="#F4AFC4"/><ellipse data-p="blushR" rx="7" ry="4" fill="#F4AFC4"/>
+        ${CLAY ? '<ellipse data-p="blushL" rx="8.6" ry="5.4" fill="url(#pitaBlush)"/><ellipse data-p="blushR" rx="8.6" ry="5.4" fill="url(#pitaBlush)"/>' : '<ellipse data-p="blushL" rx="7" ry="4" fill="#F4AFC4"/><ellipse data-p="blushR" rx="7" ry="4" fill="#F4AFC4"/>'}
         <path data-p="eyeL"/><path data-p="eyeR"/>
-        <circle data-p="hlL" r="1.6" fill="#fff"/><circle data-p="hlR" r="1.6" fill="#fff"/>
-        <path data-p="browL" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path data-p="browR" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
-        <path data-p="mouth" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle data-p="hlL" r="${CLAY ? 1.75 : 1.6}" fill="#fff"/><circle data-p="hlR" r="${CLAY ? 1.75 : 1.6}" fill="#fff"/>
+        <path data-p="browL" fill="none" stroke="${FI}" stroke-width="${CLAY ? 2.8 : 3}" stroke-linecap="round"/><path data-p="browR" fill="none" stroke="${FI}" stroke-width="${CLAY ? 2.8 : 3}" stroke-linecap="round"/>
+        <path data-p="mouth" stroke="${FI}" stroke-width="${CLAY ? 2.7 : 3}" stroke-linecap="round" stroke-linejoin="round"/>
+        ${CLAY ? '<path data-p="tongue" fill="#F58FA8"/>' : ""}
       </g>
-      <g data-p="bow">
+      <g data-p="bow">${CLAY ? '<image data-p="bowpic" href="art/pita-bow.webp" x="-32.5" y="-32.5" width="65" height="65" opacity="0"/>' : ""}<g data-p="bowline">
         <path d="M0 0C-6 -9 -21 -13 -22 -2C-23 8 -9 7 0 0Z" fill="#F4AFC4" stroke="#E987A8" stroke-width="2" stroke-linejoin="round"/>
         <path d="M0 0C6 -9 21 -13 22 -2C23 8 9 7 0 0Z" fill="#F4AFC4" stroke="#E987A8" stroke-width="2" stroke-linejoin="round"/>
         <path d="M-2 2L-8 13M2 2L8 13" stroke="#E987A8" stroke-width="3" stroke-linecap="round"/>
         <circle r="4.6" fill="#E987A8"/>
-      </g>
+      </g></g>
     </g>
     <g data-p="fx"></g>
+    </g>
   </svg>`;
   const q = id => el.querySelector('[data-p="'+id+'"]');
-  const E = {}; ["glow","shadow","bars","rig","body","shine","face","blushL","blushR","eyeL","eyeR","hlL","hlR","browL","browR","mouth","bow","fx"].forEach(k => { E[k] = q(k); });
+  const E = {}; ["glow","shadow","bars","rig","body","shine","face","blushL","blushR","eyeL","eyeR","hlL","hlR","browL","browR","mouth","bow","fx","clay","tongue","bowpic","bowline"].forEach(k => { E[k] = q(k); });
   const m0 = MOODS.includes(opts.mood) ? opts.mood : "normal";
   const F0 = FACE[m0], er0 = Array.isArray(F0.er) ? F0.er : [F0.er||5, F0.er||5];
   const S = {mood: m0, st:"idle", level:0, alive:true, t0:0, last:0, moodT:0, stateT:0,
@@ -110,8 +127,31 @@ function create(el, opts){
     glow:0, bars:0,
     hop:{y:0, v:0, crouch:0, power:0}, nextHop:1.2, wander:[0,0], nextWander:1.5,
     blinkAt:1.8, blinkT:-1, dbl:false, hearts:[], lastHeart:0, puffs:[], lastPuff:0,
-    beat:0, lastSpeakPeak:0, talkSeed:Math.random()*10};
+    beat:0, lastSpeakPeak:0, talkSeed:Math.random()*10,
+    pics:{}, top:null, solid:false, foot:Sp(FOOT[m0])};
   let raf = 0;
+  // clay body: put the mood's picture on top and fade it in; the one below stays until the new one is solid
+  function clayBody(m, dt){
+    let c = S.pics[m];
+    if(!c){
+      const im = document.createElementNS("http://www.w3.org/2000/svg", "image");
+      [["x",-75.4],["y",-75.4],["width",150.8],["height",150.8],["opacity",0]].forEach(([k,v]) => im.setAttribute(k, v));
+      c = S.pics[m] = {el:im, ok:false, o:0};
+      im.addEventListener("load", () => { c.ok = true; }); im.addEventListener("error", () => { c.bad = true; });
+      im.setAttribute("href", "art/pita-"+m+".webp");
+      E.clay.appendChild(im);
+    }
+    if(!c.ok) return;
+    if(S.top !== m){ S.top = m; E.clay.appendChild(c.el); c.el.style.display = ""; c.o = S.solid ? 0.02 : 1; }
+    if(c.o < 1 || !S.solid){
+      c.o = RM ? 1 : Math.min(1, c.o + dt*7); c.el.setAttribute("opacity", f(c.o));
+      if(c.o >= 1){
+        Object.keys(S.pics).forEach(k => { if(k !== m) S.pics[k].el.style.display = "none"; });
+        if(!S.solid){ S.solid = true; E.body.style.display = "none"; E.shine.style.display = "none"; }
+      }
+    }
+  }
+  if(CLAY){ const b = E.bowpic; b.addEventListener("load", () => { b.setAttribute("opacity", "1"); E.bowline.style.display = "none"; }); b.setAttribute("href", "art/pita-bow.webp"); }
 
   function impulse(kind){
     if(RM) return;
@@ -138,7 +178,7 @@ function create(el, opts){
     if(!S.moodT) S.moodT = t;
 
     // ---------- targets ----------
-    let tx = 0, ty = Math.sin(t*1.6)*2.6*A, tTilt = wig(t*0.6, 1)*2*A, tsx = 1, tsy = 1;
+    let tx = 0, ty = CLAY ? 0 : Math.sin(t*1.6)*2.6*A, tTilt = wig(t*0.6, 1)*2*A, tsx = 1, tsy = 1;
     const breathe = Math.sin(t*2.1)*0.022*A; tsx += breathe; tsy -= breathe;
     let look = (F.look || [0,0]).slice();
     // idle eyes wander around now and then
@@ -220,9 +260,9 @@ function create(el, opts){
       step(S.open, tOpen, st==="speak" ? 420 : 240, 22, dt); step(S.mw, M.w, 220, 16, dt); step(S.curve, M.curve||0, 220, 16, dt);
       step(S.bAngL, bAng[0], 200, 15, dt); step(S.bAngR, bAng[1], 200, 15, dt);
       step(S.bY, brow ? brow.y : -12, 200, 15, dt); step(S.bOp, brow ? 1 : 0, 200, 18, dt);
-      step(S.blush, F.blush||0, 120, 16, dt); step(S.lvl, S.level, 260, 26, dt);
+      step(S.blush, F.blush||0, 120, 16, dt); step(S.lvl, S.level, 260, 26, dt); if(CLAY) step(S.foot, FOOT[m], 170, 20, dt);
     }
-    if(RM){ [S.x,S.y,S.tilt].forEach(s => { s.x = 0; s.v = 0; }); S.sx.x = 1; S.sy.x = 1; S.lx.x = look[0]; S.ly.x = look[1]; S.open.x = tOpen; S.bow.x = -18; }
+    if(RM){ [S.x,S.y,S.tilt].forEach(s => { s.x = 0; s.v = 0; }); S.sx.x = 1; S.sy.x = 1; S.lx.x = look[0]; S.ly.x = look[1]; S.open.x = tOpen; S.bow.x = -18; S.foot.x = FOOT[m]; }
     const ease = RM ? 1 : 1 - Math.exp(-dtAll*7);
     const tf = hex(COL[m][0]), ts2 = hex(COL[m][1]);
     for(let i=0;i<3;i++){ S.fill[i] = lerp(S.fill[i], tf[i], ease); S.stroke[i] = lerp(S.stroke[i], ts2[i], ease); }
@@ -230,12 +270,14 @@ function create(el, opts){
     // ---------- draw ----------
     const SC = 58, bx = S.x.x, by = S.y.x + S.hop.y, sx = clamp(S.sx.x, 0.6, 1.5), sy = clamp(S.sy.x, 0.6, 1.5);
     // squash and stretch from her bottom, so she stays "on the ground"
-    E.rig.setAttribute("transform", `translate(${f(100+bx)} ${f(166+by)}) rotate(${f(S.tilt.x)}) scale(${f(sx)} ${f(sy)}) translate(0 -54)`);
-    E.body.setAttribute("d", pathD(S.pts.map(p => [p.x*SC, p.y*SC])));
-    E.body.setAttribute("fill", rgb(S.fill)); E.body.setAttribute("stroke", rgb(S.stroke));
+    E.rig.setAttribute("transform", `translate(${f(100+bx)} ${f(166+by)}) rotate(${f(S.tilt.x)}) scale(${f(sx)} ${f(sy)}) translate(0 ${f(CLAY ? S.foot.x - 54 : -54)})`);
+    if(CLAY) clayBody(m, dtAll);
+    if(!S.solid){ E.body.setAttribute("d", pathD(S.pts.map(p => [p.x*SC, p.y*SC])));
+    E.body.setAttribute("fill", rgb(S.fill)); E.body.setAttribute("stroke", rgb(S.stroke)); }
     E.shine.setAttribute("cx", f(-24 + S.lx.x*0.4)); E.shine.setAttribute("cy", f(-30 + S.ly.x*0.3)); E.shine.setAttribute("transform", `rotate(-28 ${f(-24)} ${f(-30)})`);
     const lift = Math.max(0, -by);
-    E.shadow.setAttribute("rx", f(46*clamp(1 - lift/70, 0.45, 1.1)*sx)); E.shadow.setAttribute("opacity", f(0.09*clamp(1 - lift/45, 0.3, 1)));
+    if(CLAY){ E.shadow.setAttribute("rx", f(60*clamp(1 - lift/90, 0.5, 1.1)*sx)); E.shadow.setAttribute("ry", "10"); E.shadow.setAttribute("opacity", f(0.8*clamp(1 - lift/60, 0.35, 1))); }
+    else { E.shadow.setAttribute("rx", f(46*clamp(1 - lift/70, 0.45, 1.1)*sx)); E.shadow.setAttribute("opacity", f(0.09*clamp(1 - lift/45, 0.3, 1))); }
     // face follows the eyes a little, which reads as turning her head
     const faceY = m==="love" ? -4 : m==="sad" ? 4 : m==="strict" ? 2 : 0;
     E.face.setAttribute("transform", `translate(${f(S.lx.x*0.9)} ${f(faceY + S.ly.x*0.6)}) scale(1.3)`);
@@ -257,7 +299,7 @@ function create(el, opts){
       if(F.eye==="dot"){
         const rx = Math.max(1, r), ry = Math.max(0.6, rx*blink);
         eye.setAttribute("d", `M${f(x-rx)} ${f(y)}a${f(rx)} ${f(ry)} 0 1 0 ${f(2*rx)} 0a${f(rx)} ${f(ry)} 0 1 0 ${f(-2*rx)} 0Z`);
-        eye.setAttribute("fill", INK); eye.setAttribute("stroke", "none");
+        eye.setAttribute("fill", FI); eye.setAttribute("stroke", "none");
         hl.setAttribute("cx", f(x+rx*0.35)); hl.setAttribute("cy", f(y-ry*0.35)); hl.setAttribute("opacity", rx>4.2 && blink>0.6 ? "1" : "0");
       } else if(F.eye==="heart"){
         const hs = 5.6*beatS;
@@ -267,7 +309,7 @@ function create(el, opts){
       } else {
         const lift2 = F.eye==="arc" ? 6*Math.max(0.2, blink) : 0;
         eye.setAttribute("d", F.eye==="arc" ? `M${f(x-6)} ${f(y+2)}Q${f(x)} ${f(y+2-lift2*1.33)} ${f(x+6)} ${f(y+2)}` : `M${f(x-6)} ${f(y)}L${f(x+6)} ${f(y)}`);
-        eye.setAttribute("fill", "none"); eye.setAttribute("stroke", INK); eye.setAttribute("stroke-width", "3.4"); eye.setAttribute("stroke-linecap", "round");
+        eye.setAttribute("fill", "none"); eye.setAttribute("stroke", FI); eye.setAttribute("stroke-width", CLAY ? "3.3" : "3.4"); eye.setAttribute("stroke-linecap", "round");
         hl.setAttribute("opacity", "0");
       }
       if(F.eye!=="heart") eye.removeAttribute("transform");
@@ -276,17 +318,17 @@ function create(el, opts){
       const dy = Math.tan(clamp(ang,-60,60)*Math.PI/180)*6, by2 = S.bY.x + ly*0.5 - (st==="listen" ? 1.5 : 0);
       const xo = x + side*6, xi = x - side*6;
       br.setAttribute("d", `M${f(xo)} ${f(by2-dy)}L${f(xi)} ${f(by2+dy)}`); br.setAttribute("opacity", f(clamp(S.bOp.x,0,1)));
-      const bl = E["blush"+s]; bl.setAttribute("cx", f(side*(gap/2+10))); bl.setAttribute("cy", "7"); bl.setAttribute("opacity", f(clamp(S.blush.x,0,1)*0.75*(m==="love" ? 0.85+0.15*beatS : 1)));
+      const bl = E["blush"+s]; bl.setAttribute("cx", f(side*(gap/2+10))); bl.setAttribute("cy", "7"); bl.setAttribute("opacity", f(clamp(S.blush.x + (CLAY && F.blush ? 0.2 : 0),0,1)*(CLAY ? 0.62 : 0.75)*(m==="love" ? 0.85+0.15*beatS : 1)));
     });
     // mouth
     const open = Math.max(0, S.open.x), round = st==="speak" || !!M.round, w = S.mw.x, cv = S.curve.x;
     const my = 9, mx = (M.side || 0);
-    let md, mfill = "none";
+    let md, mfill = "none", tongue = "";
     if(M.wavy && st!=="speak") md = `M${f(mx-7)} ${my}q3.5 -3 7 0t7 0`;
     else if(round && open>0.7){ const rx = clamp(w/2*0.8 - open*0.12, 3.2, 9), ry = open/2; md = `M${f(mx-rx)} ${f(my)}a${f(rx)} ${f(ry)} 0 1 0 ${f(2*rx)} 0a${f(rx)} ${f(ry)} 0 1 0 ${f(-2*rx)} 0Z`; mfill = MOUTH; }
-    else if(open>0.7){ md = `M${f(mx-w/2)} ${my}Q${f(mx)} ${f(my+cv)} ${f(mx+w/2)} ${my}Q${f(mx)} ${f(my+cv+open*1.6)} ${f(mx-w/2)} ${my}Z`; mfill = MOUTH; }
+    else if(open>0.7){ md = `M${f(mx-w/2)} ${my}Q${f(mx)} ${f(my+cv)} ${f(mx+w/2)} ${my}Q${f(mx)} ${f(my+cv+open*(CLAY ? 1.9 : 1.6))} ${f(mx-w/2)} ${my}Z`; mfill = MOUTH; if(CLAY) tongue = ell(mx, my+cv*0.62+open*0.52, w*0.17, open*0.26); }
     else md = `M${f(mx-w/2)} ${my}Q${f(mx)} ${f(my+cv)} ${f(mx+w/2)} ${my}`;
-    E.mouth.setAttribute("d", md); E.mouth.setAttribute("fill", mfill);
+    E.mouth.setAttribute("d", md); E.mouth.setAttribute("fill", mfill); if(CLAY) E.tongue.setAttribute("d", tongue);
     // bow sits on the head, a little to the left of the top, and flops on its own spring
     const bp = S.pts[N-5];
     E.bow.setAttribute("transform", `translate(${f(bp.x*SC)} ${f(bp.y*SC - 2)}) rotate(${f(S.bow.x)}) scale(${f(1 + clamp(S.sy.x-1, -0.2, 0.2)*0.6)})`);
@@ -347,5 +389,5 @@ function create(el, opts){
     destroy(){ S.alive = false; cancelAnimationFrame(raf); el.innerHTML = ""; }
   };
 }
-window.Pita = {create, MOODS};
+window.Pita = {create, MOODS, warm};
 })();
