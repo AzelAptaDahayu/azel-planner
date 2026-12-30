@@ -6,7 +6,7 @@
 const P = window.__plannerAPI; if(!P) return;
 const {$, esc, toast, byId} = P;
 const IE = () => window.__ielts || {};
-const ZONES = "#dailyRun, #pracRun, #ieltsRun, #learnRun, #view-ielts, #view-grammar, #view-writing, #mailPop .mp-b > span, #vqBody";
+const ZONES = "#dailyRun, #pracRun, #ieltsRun, #learnRun, #view-ielts, #view-grammar, #view-writing, #mailPop .mp-b > span, #vqBody, .uit";
 const SKIP = "button, a, input, textarea, select, label, summary, [contenteditable], .vid, .tw-sheet, #prSent, #pkSent, .prsent, .lbar, .tag";
 const cache = {}; try{ Object.assign(cache, JSON.parse(localStorage.getItem("azel-wordtap") || "{}")); }catch(e){}
 const saveCache = () => { try{ const k = Object.keys(cache); if(k.length > 400) k.slice(0, k.length - 400).forEach(x => delete cache[x]); localStorage.setItem("azel-wordtap", JSON.stringify(cache)); }catch(e){} };
@@ -63,8 +63,12 @@ function local(word){
   }
   const v = byId("vocab", "w_" + w.replace(/[^a-z0-9]+/g, "-"));
   if(v && v.card && v.card.senses && v.card.senses[0]){ const s0 = v.card.senses[0]; return {lemma:v.word, pos:s0.pos || "", meaning_en:s0.meaning || "", meaning_id:s0.meaning_id || "", example:s0.example || "", saved:true}; }
+  const m = window.__families && window.__families.member(w);   // word families: known at once, the AI only refines it
+  if(m) return {lemma:m.word, pos:{v:"verb", n:"noun", p:"noun", a:"adjective", d:"adverb"}[m.pos], meaning_en:"", meaning_id:m.id, example:m.sent.replace(/\*/g, "")};
   return null;
 }
+// the ending tells the job of the word: "-tion = kata benda, ... (inspire → inspiration)"
+const endOf = (w, info) => { const U = window.__useIt, h = U && U.endLine ? U.endLine(w, info && info.pos) : ""; return h ? `<div class="tw-end">${h}</div>` : ""; };
 function render(word, info, sentence, loading){
   const lemma = (info && info.lemma) || word;
   const saved = !!byId("vocab", "w_" + lemma.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
@@ -74,6 +78,7 @@ function render(word, info, sentence, loading){
     ${info && info.meaning_id ? `<div class="tw-id">🇮🇩 ${esc(info.meaning_id)}</div>` : ""}
     ${info && info.meaning_en ? `<div class="small">${esc(info.meaning_en)}</div>` : ""}
     ${info && info.example ? `<div class="small tw-ex">“${esc(info.example)}”</div>` : ""}
+    ${endOf(lemma, info)}
     ${info && info.err ? `<p class="small neg">${esc(info.err)}</p>` : ""}
     <div id="twSent"></div>
     <div class="btn-row"><button class="btn ghost small" type="button" data-tw="hear" data-w="${esc(lemma)}">🔊</button>
@@ -100,7 +105,8 @@ async function lookup(hit){
   try{
     const r = await ai(`You are a friendly English dictionary for an Indonesian university student. Give the meaning that fits the sentence. Return only JSON.`,
       [{text:`Word: "${word}"\nSentence: "${sentence}"\nJSON {"lemma": "dictionary form", "form_note": "e.g. 'past tense of contribute' or ''", "pos": "noun / verb / adjective / adverb / preposition / conjunction / phrasal verb…", "ipa": "/…/", "meaning_id": "meaning in Bahasa Indonesia, as used here", "meaning_en": "simple English meaning", "example": "one short new example sentence"}`}], {temp:0.2});
-    const info = {lemma: String(r.lemma || word), form_note: String(r.form_note || ""), pos: String(r.pos || ""), ipa: String(r.ipa || ""), meaning_id: String(r.meaning_id || ""), meaning_en: String(r.meaning_en || ""), example: String(r.example || "")};
+    const g = k => String((r && r[k]) || (loc && loc[k]) || "");
+    const info = {lemma: g("lemma") || word, form_note: String((r && r.form_note) || ""), pos: g("pos"), ipa: g("ipa"), meaning_id: g("meaning_id"), meaning_en: g("meaning_en"), example: g("example")};
     cache[ck] = info; saveCache();
     const s = $("twSheet"); if(s && !s.hidden && s._cur && s._cur.word === word) render(word, info, sentence);
   }catch(e){ render(word, Object.assign({}, loc, {err: IE().errMsg ? IE().errMsg(e) : "Pita couldn't look it up."}), sentence); }
@@ -129,7 +135,7 @@ document.addEventListener("click", e => {
     else if(tw.dataset.tw === "add" && cur){
       const i = cur.info || {};
       const ok = window.__vocabAdd && window.__vocabAdd(cur.lemma, {card:{word:cur.lemma.toLowerCase(), senses:[{pos:i.pos || "", meaning:i.meaning_en || i.meaning_id || "", meaning_id:i.meaning_en ? (i.meaning_id || "") : "", example:i.example || cur.sentence}], _dict:true}});
-      toast(ok ? `“${cur.lemma}” added to My words. Pita will quiz you on it.` : "It's already in My words.");
+      toast(ok ? `“${cur.lemma}” added to My words. Soon you use it in a sentence.` : "It's already in My words.");
       tw.textContent = "✓ In My words"; tw.disabled = true;
     }
     else if(tw.dataset.tw === "sent") translateSentence();

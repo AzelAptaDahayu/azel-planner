@@ -1,10 +1,12 @@
-/* Vocabulary menu: word cards (sound, meaning, word forms, synonyms...), "Say it better",
-   topic word sets and a spaced-repetition review. Uses the free dictionary API and the IELTS AI key. */
+/* Vocabulary menu: word cards (sound, meaning, word family, synonyms...), "Say it better", word endings,
+   topic word sets and a review where she uses a word first and is tested later (tasks live in useit.js).
+   Uses the free dictionary API and the IELTS AI key. */
 (function(){
 "use strict";
 const P = window.__plannerAPI; if(!P) return;
 const {$, esc, put, del, byId, D, toast, today, openP, closeP} = P;
 const IE = () => window.__ielts || {};
+const UI = () => window.__useIt || {};
 const arr = x => Array.isArray(x) ? x : [];
 const str = x => typeof x==="string" ? x : (x==null ? "" : String(x));
 const norm = w => str(w).trim().toLowerCase().replace(/[“”"‘’]/g,"'").replace(/\s+/g," ").replace(/^'+|'+$/g,"");
@@ -78,7 +80,7 @@ async function dictLookup(w){
 const CARD_SHAPE = `{"word": the headword (base form), "level": CEFR level like "B2", "ipa_uk": "/.../", "ipa_us": "/.../", "syllables": "word split with · and the stressed syllable in CAPITALS, e.g. de·CI·sion",
 "senses": [1-3 most useful meanings {"pos": "noun|verb|adjective|adverb|phrasal verb|idiom|preposition|conjunction", "meaning": "very simple English definition", "meaning_id": "arti dalam Bahasa Indonesia", "example": "a natural example sentence"}],
 "forms": {"verb": {"base","third","past","past_participle","present_participle"} or null, "noun": {"singular","plural","countable": "countable|uncountable|both"} or null, "adjective": {"comparative","superlative"} or null},
-"family": [other words in the same family {"pos","word"}, e.g. decide (verb), decisive (adjective)],
+"family": [the other words in the same family, made with endings like -tion, -able, -ly, e.g. for decision: decide (verb), decisive (adjective) {"pos","word","meaning_id": "arti singkat","example": "short everyday sentence that uses exactly this word"}],
 "synonyms": [4-6 {"word","level","note": "short nuance, e.g. more formal / stronger / positive"}],
 "antonyms": [2-4 {"word","level"}],
 "collocations": [4-6 common word partners, e.g. "make a decision"],
@@ -153,9 +155,14 @@ function cardHtml(word, c, opts){
       <button class="vplaybig" type="button" data-vc="real" data-w="${esc(word)}" data-a="us">🔊 US${c.ipa_us ? ` <span>${esc(c.ipa_us)}</span>` : ""}</button>
       ${c.syllables ? `<span class="small muted">Stress: <b>${esc(c.syllables)}</b></span>` : ""}
     </div>`;
+  if(saved && !opts.noSave && UI().task) h += `<div class="vuse"><button class="btn" type="button" data-vc="usecard" data-w="${esc(word)}">✍️ Use it in a sentence</button></div>`;
   h += `<div class="vsec"><h3>Meaning</h3>${arr(c.senses).map(s => `<div class="vsense"><span class="tag">${esc(str(s.pos))}</span> ${esc(str(s.meaning))}${s.meaning_id ? `<div class="vid">🇮🇩 ${esc(str(s.meaning_id))}</div>` : ""}${s.example ? `<div class="vex">“${esc(str(s.example))}”</div>` : ""}</div>`).join("")}</div>`;
+  const mine = arr((byId("vocab", wid(word)) || {}).mine);
+  if(mine.length) h += `<div class="vsec"><h3>Your sentences</h3>${mine.slice(0, 3).map(m => `<div class="vexrow"><button class="vplay" type="button" data-vc="say" data-w="${esc(str(m.t))}" aria-label="Listen">🔊</button><div>${esc(str(m.t))}</div></div>`).join("")}</div>`;
+  const fam = UI().familyHtml ? UI().familyHtml(word, c, {look:!opts.noSave}) : "";
+  if(fam) h += `<div class="vsec"><h3>Word family <small class="muted">(look at the endings)</small></h3>${fam}</div>`;
   h += formsHtml(c.forms, word);
-  if(arr(c.family).length) h += `<div class="vsec"><h3>Word family</h3><div class="vchips">${arr(c.family).map(f => chip(str(f.word), str(f.pos))).join("")}</div></div>`;
+  if(!fam && arr(c.family).length) h += `<div class="vsec"><h3>Word family</h3><div class="vchips">${arr(c.family).map(f => chip(str(f.word), str(f.pos))).join("")}</div></div>`;
   if(arr(c.synonyms).length) h += `<div class="vsec"><h3>Synonyms <small class="muted">(similar meaning)</small></h3><div class="vchips">${arr(c.synonyms).map(s => chip(str(s.word), [s.level, s.note].filter(Boolean).join(" · "), "syn")).join("")}</div></div>`;
   if(arr(c.antonyms).length) h += `<div class="vsec"><h3>Antonyms <small class="muted">(opposite)</small></h3><div class="vchips">${arr(c.antonyms).map(s => chip(str(s.word), str(s.level||""), "ant")).join("")}</div></div>`;
   if(arr(c.collocations).length) h += `<div class="vsec"><h3>Words that go with it</h3><div class="vchips">${arr(c.collocations).map(x => chip(str(x), "", "col")).join("")}</div></div>`;
@@ -241,10 +248,55 @@ async function topicWords(topic){
   }catch(e){ out.innerHTML = `<p class="small neg">${esc(IE().errMsg ? IE().errMsg(e) : "The AI couldn't answer.")}</p>`; }
 }
 
-/* ---------- review (active recall, spaced repetition) ---------- */
+/* ---------- review: use a word first, get tested later ----------
+   Every word climbs a small ladder, saved as "lad" (words from before Dec 30, 2026 start at 0):
+   0 make her own sentence (word, meaning and a start are shown) · 1 fill the gap, with help (her own sentence when there is one)
+   2 a sentence from memory (only the meaning and the first letter) · 3 the right form of the family (inspire / inspiration / inspiring)
+   4 answer a question with the word · 5 and up: the harder quizzes (similar, opposite, word class, verb forms), with a sentence again now and then.
+   "uses" counts her own correct sentences, "mine" keeps the last ones. */
 let Q = null, qp = null;
-function makeQ(w, all){
+const SESSION = 5, LAD_DAYS = [1,2,3,5,8,15,30];
+const STEPS = {use1:"Use it", gap:"Fill the gap", use2:"Use it from memory", fam:"Right form", use3:"Answer with it", mix:"Quiz"};
+const lad = w => Math.max(0, w.lad || 0);
+function stepKind(w){ const l = lad(w); return UI().task ? ["use1","gap","use2","fam","use3"][l] || (l % 3 === 1 ? "use3" : "mix") : "mix"; }
+// today's review: 5 words (3 on a busy day), never the whole pile. A skipped word doesn't count as done, so skipping alone can't finish it
+function reviewPlan(){
+  const d = today(), lg = byId("daily", d) || {}, rev = lg.rev || 0, sk = words().filter(w => w.skip === d).length;
+  const need = Math.min(lg.busy ? 3 : SESSION, due().length + rev + sk);
+  return {rev, need, left: lg.review ? 0 : Math.max(0, need - rev)};
+}
+const reviewLeft = () => reviewPlan().left;
+function record(word, r){   // r: {ok, used, first, sentence, skip}
+  const w = byId("vocab", wid(word)) || words().find(x => norm(x.word) === norm(word)); if(!w) return;
+  const d = today(), l = lad(w), f = r.skip ? {} : {seen:d};
+  if(!r.skip && w.skip) f.skip = "";
+  if(r.skip){ f.due = addDays(d, 1); f.skip = d; }
+  else if(r.ok){
+    // a sentence with the word on screen always moves up; from memory or in a quiz only when it was right the first time
+    f.lad = l + (r.first === false && !(r.used && l !== 2) ? 0 : 1);
+    f.box = Math.min(6, (w.box||0)+1); f.right = (w.right||0)+1;
+    f.due = addDays(d, f.lad < LAD_DAYS.length ? LAD_DAYS[f.lad] : 30);
+    if(r.used){ f.uses = (w.uses||0)+1; if(r.sentence) f.mine = [{t:r.sentence, d}].concat(arr(w.mine).filter(m => m.t !== r.sentence)).slice(0, 5); }
+  } else { f.lad = Math.max(0, l-1); f.box = Math.max(0, (w.box||0)-1); f.wrong = (w.wrong||0)+1; f.due = addDays(d, 1); }
+  P.patch("vocab", w.id, f);
+}
+function gapQ(w){
+  const U = UI(), c = w.card || {}; if(!U.gapOf) return null;
+  const i = U.info(w.word, c), ex = arr(c.examples).map(x => str(x.en)).concat([str((arr(c.senses)[0]||{}).example), i.example], i.chunks).filter(Boolean);
+  for(const [t, own] of arr(w.mine).map(m => [str(m.t), true]).concat(ex.map(x => [x, false]))){
+    const g = U.gapOf(w.word, t, c);
+    if(g) return {t:"gap", word:w.word, q: own ? "Your own sentence! Which word is missing?" : "Fill the gap. The first letter helps you:", html:g.html, sub:i.id ? "🇮🇩 "+i.id : i.en, pos:i.pos, type:true, help:true, ans:[g.form, norm(w.word)], form:g.form, full:t};
+  }
+  return null;
+}
+function wordQ(w){
+  const U = UI(), i = U.info ? U.info(w.word, w.card || {}) : {};
+  return {t:"word", word:w.word, q:"Which word is this?", html:`<span class="ui-gap">${esc(U.maskWord ? U.maskWord(w.word) : "_____")}</span>`, sub:i.id ? "🇮🇩 "+i.id : str(i.en), pos:i.pos, type:true, help:true, ans:[norm(w.word)], form:norm(w.word)};
+}
+function makeQ(w, all, kind){
   const c = w.card || {}, word = w.word;
+  if(kind==="fam"){ const f = UI().formQ && UI().formQ(word, c); if(f) return f; kind = "gap"; }
+  if(kind==="gap") return gapQ(w) || wordQ(w);
   const others = all.filter(x => x.id!==w.id);
   const sense = arr(c.senses)[0] || {};
   const types = [];
@@ -254,7 +306,8 @@ function makeQ(w, all){
   if(arr(c.synonyms).length) types.push("syn");
   if(arr(c.antonyms).length) types.push("ant");
   const ex = arr(c.examples).map(x => str(x.en)).concat([str(sense.example)]).find(s => s && new RegExp("\\b"+word.replace(/[^a-z' ]/g,""), "i").test(s));
-  if(ex) types.push("gap");
+  const gq = gapQ(w); if(gq) types.push("gap");
+  const fq = UI().formQ && UI().formQ(word, c); if(fq) types.push("fam");
   if(sense.pos && /^(noun|verb|adjective|adverb)$/.test(sense.pos)) types.push("pos");
   if(!types.length) types.push("recall");
   const t = types[Math.floor(Math.random()*types.length)];
@@ -275,62 +328,102 @@ function makeQ(w, all){
     if(bad.length < 2) return {t, word, q:`Name one ${t==="syn" ? "synonym (similar word)" : "antonym (opposite)"} of:`, big:word, type:true, ans:good, loose:true};
     return {t, word, q:`Choose a word with ${t==="syn" ? "a <b>similar</b>" : "the <b>opposite</b>"} meaning to:`, big:word, opts:shuffle([pick, ...bad]), ans:good};
   }
-  if(t==="gap"){
-    const re = new RegExp("\\b("+word.replace(/[^a-z' ]/g,"")+"[a-z]*)", "i");
-    const m = ex.match(re); const used = m ? norm(m[1]) : word;
-    return {t, word, q:`Fill the gap:`, big:ex.replace(re, "_____"), sub:`(${str(sense.meaning)})`, type:true, ans:[used, word]};
-  }
+  if(t==="gap") return gq;
+  if(t==="fam") return fq;
   if(t==="pos"){
     return {t, word, q:`What part of speech is this word?`, big:word, sub: ex ? `“${ex}”` : "", opts:["noun","verb","adjective","adverb"], ans:[sense.pos]};
   }
   return {t, word, q:`Do you remember what this word means?`, big:word, opts:["Yes, I know it","Not sure"], ans:["Yes, I know it"], self:true};
 }
-function startReview(all){
-  const pool = all || due();
-  const list = (pool.length ? pool : words()).slice().sort(() => Math.random()-0.5).slice(0, 10);
+function pickSession(mode){
+  const all = words(), byDue = (x, y) => str(x.due) < str(y.due) ? -1 : str(x.due) > str(y.due) ? 1 : 0;
+  if(mode==="unused") return all.filter(w => !w.uses).slice(0, 3);   // newest first
+  const n = reviewLeft() || SESSION, d = due();
+  const going = d.filter(w => lad(w) > 0).sort(byDue), fresh = d.filter(w => !lad(w));
+  const g = going.slice(0, Math.max(n - fresh.length, Math.ceil(n*0.6))), f = fresh.slice(0, n - g.length), out = [];
+  while(g.length || f.length){ if(g.length) out.push(g.shift()); if(f.length) out.push(f.shift()); }   // a quick one first, then a new one
+  const sk = x => x.skip === today() ? 0 : 1;
+  return out.length ? out : all.slice().sort((x, y) => sk(x)-sk(y) || lad(x)-lad(y)).slice(0, n);   // nothing due: skipped ones first, then the words she has used least
+}
+function startReview(mode){
+  const list = pickSession(typeof mode==="string" ? mode : "");
   if(!list.length){ toast("Save some words first."); return; }
-  Q = {list, i:0, right:0};
-  openP("Word review", `<div class="vq-top"><div class="pita-wrap small-pita" id="vqPita"></div><div class="small muted" id="vqProg"></div></div><div id="vqBody"></div>`, () => { Q = null; qp = null; renderLists(); });
+  Q = {list, i:0, right:0, used:0, skip:0, mine:[], ready:false};
+  openP(mode==="unused" ? "Words I never used" : "Word review", `<div class="vq-top"><div class="pita-wrap small-pita" id="vqPita"></div><div><div class="small" id="vqProg"></div><div class="small muted" id="vqSay"></div></div></div><div id="vqBody"></div>`, () => { if(UI().stop) UI().stop(); Q = null; qp = null; renderLists(); });
   qp = window.Pita && $("vqPita") ? window.Pita.create($("vqPita"), {mood:"happy"}) : null;
+  const tasks = list.filter(w => /^use/.test(stepKind(w)));
+  Q.prep = tasks.length && UI().prepare ? UI().prepare(tasks) : Promise.resolve();
   nextQ();
 }
+function qSay(t, mood, state){ const s = $("vqSay"); if(s && t) s.textContent = t; if(qp){ if(mood) qp.mood(mood); qp.state(state || "idle"); } }
+const slideIn = b => { try{ b.animate([{opacity:0, transform:"translateX(18px)"},{opacity:1, transform:"none"}], {duration:300, easing:"cubic-bezier(.2,.9,.3,1)"}); }catch(e){} };
 function nextQ(){
   if(!Q) return;
   const b = $("vqBody"); if(!b) return;
-  if(Q.i >= Q.list.length){
-    const pct = Math.round(Q.right/Q.list.length*100);
-    if(qp) qp.mood(pct>=80 ? "love" : pct>=50 ? "happy" : "sad");
-    b.innerHTML = `<div class="vq-end"><h2>${Q.right} / ${Q.list.length}</h2><p>${pct>=80 ? "Amazing memory, Azel!" : pct>=50 ? "Good work! The tricky words come back sooner." : "That's okay. Mistakes help you remember. Those words come back tomorrow."}</p><div class="btn-row"><button class="btn" type="button" data-vc="rv-close">Done</button></div></div>`;
+  if($("pSheet")) $("pSheet").scrollTop = 0;
+  if(Q.i >= Q.list.length){ endReview(b); return; }
+  const w0 = Q.list[Q.i], w = byId("vocab", w0.id) || w0, k = stepKind(w), last = Q.i + 1 >= Q.list.length;
+  $("vqProg").innerHTML = `Word ${Q.i+1} of ${Q.list.length} · <b>${STEPS[k]}</b>`;
+  if(/^use/.test(k)){
+    Q.cur = {t:k, word:w.word};
+    const go = () => {
+      if(!Q || Q.list[Q.i] !== w0 || !$("vqBody")) return;
+      UI().task(b, {word:w.word, card:w.card, level:+k[3], say:qSay, nextLabel: last ? "Finish" : "Next word", onDone: r => {
+        if(!Q) return;
+        record(w.word, r); if(r.skip) Q.skip++; else { bumpToday(); if(r.ok) Q.right++; if(r.used){ Q.used++; if(r.sentence) Q.mine.push(r.sentence); } }
+        Q.i++; nextQ();
+      }});
+      slideIn(b);
+    };
+    if(Q.ready) go();
+    else { b.innerHTML = `<p class="small">Pita is thinking of a question for you…</p>`; qSay("One second…", "thinking", "think"); UI().wait(Q.prep, 6000).then(() => { if(Q) Q.ready = true; go(); }); }
     return;
   }
-  const w = Q.list[Q.i]; const q = Q.cur = makeQ(w, words());
-  $("vqProg").textContent = `Word ${Q.i+1} of ${Q.list.length}`;
-  if(qp){ qp.mood("asking"); qp.state("idle"); }
-  b.innerHTML = `<p class="small muted">${q.q}</p><div class="vq-big">${esc(q.big)}</div>${q.sub ? `<div class="vid">${esc(q.sub)}</div>` : ""}
+  const q = Q.cur = makeQ(w, words(), k);
+  if(k==="fam" && q.t!=="fam") $("vqProg").innerHTML = `Word ${Q.i+1} of ${Q.list.length} · <b>${STEPS.gap}</b>`;
+  qSay({gap:"One word is missing. You know this one.", word:"Do you remember it?", fam:"Look at the words around the gap."}[q.t] || "Let's see what you remember.", "asking");
+  b.innerHTML = `<p class="small muted">${q.q}</p>${q.html || q.big ? `<div class="vq-big">${q.html || esc(q.big)}</div>` : ""}${q.sub ? `<div class="vid">${esc(q.sub)}${q.pos ? ` <span class="tag">${esc(q.pos)}</span>` : ""}</div>` : ""}
     ${q.opts ? `<div class="vq-opts">${q.opts.map(o => `<button class="opt" type="button" data-vc="rv-pick" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`
-      : `<form class="vq-type" data-vc-form="1"><input class="in" id="vqIn" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type your answer"><button class="btn" type="submit">Check</button></form><button class="linkbtn small" type="button" data-vc="rv-skip">I don't know</button>`}
+      : `<form class="vq-type" data-vc-form="1"><input class="in" id="vqIn" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your answer"><button class="btn" type="submit">Check</button></form><button class="linkbtn small" type="button" data-vc="rv-skip">I don't know</button>`}
     <div id="vqFb"></div>`;
-  try{ b.animate([{opacity:0, transform:"translateX(18px)"},{opacity:1, transform:"none"}], {duration:300, easing:"cubic-bezier(.2,.9,.3,1)"}); }catch(e){}
+  slideIn(b);
   const inp = $("vqIn"); if(inp) setTimeout(() => inp.focus(), 60);
 }
+const bumpToday = () => P.patch("daily", today(), {rev: reviewPlan().rev + 1});   // counts for the Review step of today's mission
 function answer(val){
-  const q = Q && Q.cur; if(!q || q.done) return;
+  const q = Q && Q.cur; if(!q || q.done || /^use/.test(q.t)) return;
+  const v = norm(val), un = UI().norm || norm, inp = $("vqIn"), fb = $("vqFb");
+  const ok = q.self ? v===norm(q.ans[0]) : q.ans.map(un).includes(un(v)) || (q.loose && v.length>2 && q.ans.some(a => a.includes(v)));
+  if(!ok && inp && q.form && !q.again && v !== "\u0000"){   // one more try, with two letters
+    q.again = true; fb.innerHTML = `<p class="vq-fb no">Not yet. It starts with “${esc(q.form.slice(0, 2))}” and has ${q.form.length} letters. Try once more.</p>`;
+    inp.value = ""; inp.focus(); qSay("Take your time. Say the sentence in your head.", "asking"); return;
+  }
   q.done = true;
-  const v = norm(val);
-  const ok = q.self ? v===norm(q.ans[0]) : q.ans.map(norm).includes(v) || (q.loose && v.length>2 && q.ans.some(a => a.includes(v)));
-  const w = Q.list[Q.i], rec = byId("vocab", w.id) || w;
-  const box = ok ? Math.min(6, (rec.box||0)+1) : 0;
-  put("vocab", Object.assign({}, rec, {box, due:addDays(today(), ok ? BOX_DAYS[box] : 1), right:(rec.right||0)+(ok?1:0), wrong:(rec.wrong||0)+(ok?0:1), seen:today()}));
+  const w = Q.list[Q.i];
+  record(w.word, {ok, first:!q.again}); bumpToday();
   if(ok) Q.right++;
-  if(qp) qp.mood(ok ? "happy" : "sad");
+  qSay(ok ? pick(["Yes!", "You got it!", "Nice one!"]) : "No problem. It comes back tomorrow.", ok ? "happy" : "sad");
   document.querySelectorAll("#vqBody .opt").forEach(b => { const bv = norm(b.dataset.v); b.disabled = true; if(q.ans.map(norm).includes(bv)) b.classList.add("ok"); else if(bv===v) b.classList.add("no"); });
-  const inp = $("vqIn"); if(inp) inp.disabled = true;
-  const fb = $("vqFb");
-  if(fb) fb.innerHTML = `<div class="vq-fb ${ok ? "ok" : "no"}">${ok ? pick(["Correct!","Yes! Well done.","Perfect!","Nice one!"]) : "Not quite. The answer: <b>"+esc(q.ans.slice(0, q.t==="syn"||q.t==="ant" ? 3 : 1).join(" / "))+"</b>"}</div>
-    ${lookChips(q, w.word)}
-    <button class="linkbtn small" type="button" data-vc="rv-card" data-w="${esc(w.word)}">See the word card</button>
-    <div class="btn-row"><button class="btn" type="button" data-vc="rv-next">Next</button></div>`;
-  sayWord(w.word);
+  if(inp) inp.disabled = true;
+  const dk = document.querySelector('#vqBody [data-vc="rv-skip"]'); if(dk) dk.remove();
+  const fam = q.t==="fam" && UI().familyHtml ? UI().familyHtml(q.word, w.card) : "";
+  if(fb) fb.innerHTML = `<div class="vq-fb ${ok ? "ok" : "no"}">${ok ? pick(["Correct!","Yes! Well done.","Perfect!","Nice one!"]) : "Not quite. The answer: <b>"+esc(q.form || q.ans.slice(0, q.t==="syn"||q.t==="ant" ? 3 : 1).join(" / "))+"</b>"}</div>
+    ${q.why ? `<div class="vid">${q.why}</div>` : ""}${q.full ? `<div class="vex">“${esc(q.full)}”</div>` : ""}
+    ${fam ? "" : lookChips(q, w.word)}
+    <div class="btn-row"><button class="btn" type="button" data-vc="rv-next">Next</button></div>
+    ${fam ? `<div class="small"><b>The whole family</b></div>${fam}` : ""}
+    <button class="linkbtn small" type="button" data-vc="rv-card" data-w="${esc(w.word)}">See the word card</button>`;
+  sayWord(q.form || w.word);
+}
+function endReview(b){
+  const n = Q.list.length - Q.skip, pct = n ? Math.round(Q.right/n*100) : 0, st = window.__dailyTools && window.__dailyTools.status ? window.__dailyTools.status() : null;
+  const left = reviewLeft(), more = left > 0 && Q.skip > 0;
+  $("vqProg").textContent = "Finished"; qSay(Q.used ? "Those words are yours now, not just in your notes." : pct>=50 ? "Good work!" : "Every try helps.", Q.used || pct>=80 ? "love" : pct>=50 ? "happy" : "asking");
+  b.innerHTML = `<div class="vq-end"><h2>${Q.used ? `You used ${Q.used} word${Q.used===1?"":"s"} ✓` : n ? `${Q.right} / ${n}` : "Skipped"}</h2>
+    <p>${n ? (Q.used ? `${Q.right} of ${n} right. ` : "") + (pct>=80 ? "Very strong today." : "The tricky ones come back tomorrow.") : "That's okay. Try one word, just one sentence."}${Q.skip && n ? ` You skipped ${Q.skip}.` : ""}</p>
+    ${Q.mine.length ? `<div class="vq-mine">${Q.mine.map(m => `<p>“${esc(m)}”</p>`).join("")}</div>` : ""}
+    <div class="btn-row">${more ? `<button class="btn" type="button" data-vc="review">${left} more word${left===1?"":"s"}</button>` : st && !st.done && st.review ? `<button class="btn" type="button" data-vc="rv-mission">Next step of today</button>` : ""}<button class="btn ${more || (st && !st.done && st.review) ? "ghost" : ""}" type="button" data-vc="rv-close">Done</button></div></div>`;
+  if($("pSheet")) $("pSheet").scrollTop = 0;
 }
 const pick = a => a[Math.floor(Math.random()*a.length)];
 // after answering: every word in the question can be looked up (🇮🇩 meaning, word class) and added to My words
@@ -351,16 +444,18 @@ function lookChips(q, word){
 let mounted = false, vp = null;
 function renderLists(){
   const ws = words(), d = due();
-  const st = $("vcStats"); if(st) st.innerHTML = `<b>${ws.length}</b> words saved · <b>${d.length}</b> to review today`;
+  const used = ws.filter(w => w.uses > 0).length, left = reviewLeft();
+  const st = $("vcStats"); if(st) st.innerHTML = `<b>${ws.length}</b> words saved · <b>${used}</b> used in your own sentences`;
   const rv = $("vcReview");
-  if(rv) rv.innerHTML = ws.length ? `<p class="small">${d.length ? `<b>${d.length} word${d.length===1?"":"s"}</b> are ready to review. Pita asks, you remember.` : "All done for today! Words come back when you're about to forget them."}</p>
-      <div class="btn-row"><button class="btn" type="button" data-vc="review">${d.length ? "Start review" : "Practise anyway"}</button></div>`
-    : `<p class="small muted">Save words from the word cards, and Pita will quiz you on them: meaning, word forms, synonyms and fill-the-gap.</p>`;
+  if(rv) rv.innerHTML = ws.length ? `<p>${left ? `<b>Today: ${left} word${left===1?"":"s"}.</b> First you use a word in your own sentence. The quiz comes later, when the word is yours.` : d.length ? "<b>Today's review is done ✓</b> The other words wait for tomorrow." : "<b>All done for today!</b> Words come back when you're about to forget them."}</p>
+      <div class="btn-row"><button class="btn" type="button" data-vc="review">${left ? "Start review" : "Practise more"}</button>${ws.length > used ? `<button class="btn ghost" type="button" data-vc="unused">✍️ Use ${ws.length-used===1 ? "the word" : Math.min(3, ws.length-used)+" words"} I never used</button>` : ""}</div>`
+    : `<p class="small muted">Save a word from its card. Then you use it in a sentence with Pita, and later she quizzes you on it.</p>`;
+  if(UI().renderEndings) UI().renderEndings();
   const f = norm($("vcFilter") ? $("vcFilter").value : "");
   const lst = $("vcList");
   if(lst) lst.innerHTML = ws.filter(w => !f || w.word.includes(f)).map(w => {
     const c = w.card || {}, s = arr(c.senses)[0] || {};
-    return `<button class="vrow" type="button" data-vc="open" data-w="${esc(w.word)}"><span style="min-width:0"><b>${esc(w.word)}</b> ${s.pos ? `<span class="tag">${esc(str(s.pos))}</span>` : ""}${c.level ? ` <span class="tag lvl">${esc(c.level)}</span>` : ""}<span class="small muted vrow-m">${esc(str(s.meaning_id || s.meaning))}</span></span><span class="vbox" title="Memory strength">${"●".repeat(Math.min(6,w.box||0))}${"○".repeat(Math.max(0,6-(w.box||0)))}</span></button>`;
+    return `<button class="vrow" type="button" data-vc="open" data-w="${esc(w.word)}"><span style="min-width:0"><b>${esc(w.word)}</b> ${s.pos ? `<span class="tag">${esc(str(s.pos))}</span>` : ""}${c.level ? ` <span class="tag lvl">${esc(c.level)}</span>` : ""}${w.uses ? ` <span class="tag vused" title="Used in your own sentences">🗣️ ${w.uses}</span>` : ""}<span class="small muted vrow-m">${esc(str(s.meaning_id || s.meaning))}</span></span><span class="vbox" title="Memory strength">${"●".repeat(Math.min(6,w.box||0))}${"○".repeat(Math.max(0,6-(w.box||0)))}</span></button>`;
   }).join("") || `<div class="empty">${ws.length ? "No word matches." : "No saved words yet. Look one up above!"}</div>`;
   const sp = $("vcSpeak");
   if(sp){
@@ -377,6 +472,7 @@ function render(){
       <form class="vsearch" id="vcForm"><input class="in" id="vcQ" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="Look up a word, e.g. decide"><button class="btn" type="submit">Look up</button></form>
       <div id="vcResult"></div>
       <div class="section"><h2>Review</h2><div class="card" id="vcReview"></div></div>
+      <div class="section" id="vcEndSec" hidden><h2>Word endings</h2><div class="card" id="vcEnd"></div></div>
       <div class="section"><h2>Say it better</h2>
         <div class="card"><p class="small muted">Paste a speaking answer or a few sentences. Pita finds the words you repeat and gives you better ones.</p>
           <textarea class="in" id="vbIn" rows="4" placeholder="e.g. I think technology is very good because it is very useful and it makes life very easy…"></textarea>
@@ -398,6 +494,24 @@ function openSaved(word){
   openP(w.word, `<div class="vcard">${cardHtml(w.word, w.card)}</div><div class="btn-row"><button class="btn ghost small" type="button" data-vc="remove" data-w="${esc(w.word)}">Remove from My words</button></div>`);
 }
 const show = () => { if(P.show) P.show("vocab"); };
+// "use it" on a word card: in the Vocab page or in the sheet of a saved word
+function redraw(word){
+  const sheet = $("pBack") && !$("pBack").hidden ? document.querySelector("#pBody .vcard") : null, w = byId("vocab", wid(word));
+  if(sheet && w) sheet.innerHTML = cardHtml(w.word, w.card || {}); else showCard();
+}
+function useOnCard(box, word){
+  if(!box || !UI().task) return;
+  const w = byId("vocab", wid(word)) || {word, card:current && current.card}, one = {word:w.word, card:w.card};
+  box.innerHTML = `<p class="small">Pita is thinking of a question for you…</p>`;
+  UI().wait(UI().prepare([one]), 5000).then(() => {
+    if(!box.isConnected) return;
+    UI().task(box, Object.assign({level:1, bare:true, kicker:"Your turn: use it", nextLabel:"Done", say:(t, m) => { if(vp && m) vp.mood(m); }, onDone: r => {
+      if(r.used){ if(lad(w) === 0) record(word, r); else P.patch("vocab", wid(word), {uses:(w.uses||0)+1, seen:today(), mine:[{t:r.sentence, d:today()}].concat(arr(w.mine).filter(m => m.t !== r.sentence)).slice(0, 5)}); toast("Saved. That's your own sentence now."); }
+      redraw(word);
+    }}, one));
+    try{ box.scrollIntoView({behavior:"smooth", block:"nearest"}); }catch(e){}
+  });
+}
 function lookAndShow(w){
   if(Q){ /* leave the review open: show the card inside it */ }
   closeP(); show(); const q = $("vcQ"); if(q) q.value = w; lookup(w); setTimeout(() => { const r = $("vcResult"); if(r) r.scrollIntoView({behavior:"smooth", block:"start"}); }, 50);
@@ -413,7 +527,8 @@ document.addEventListener("click", e => {
     case "look": lookAndShow(w); break;
     case "real": playReal(w, el.dataset.a); break;
     case "say": sayWord(w); break;
-    case "save": if(current){ saveWord(current.word, current.card); if(vp) vp.mood("love"); setTimeout(() => vp && vp.mood("happy"), 1600); toast("Saved to My words. Pita will quiz you on it."); showCard(); } break;
+    case "save": if(current){ saveWord(current.word, current.card); if(vp) vp.mood("love"); setTimeout(() => vp && vp.mood("happy"), 1600); toast("Saved. Now use it once, so it stays."); showCard(); useOnCard(document.querySelector("#vcResult .vuse"), current.word); } break;
+    case "usecard": useOnCard(el.closest(".vuse"), w); break;
     case "unsave": del("vocab", wid(w)); toast("Removed from My words."); showCard(); break;
     case "remove": del("vocab", wid(w)); closeP(); toast("Removed from My words."); break;
     case "retry": delete cache[norm(w)]; lookup(w); break;
@@ -429,6 +544,8 @@ document.addEventListener("click", e => {
       saveWord(w, c, "topic"); el.textContent = "Saved ✓"; break;
     }
     case "review": startReview(); break;
+    case "unused": startReview("unused"); break;
+    case "rv-mission": closeP(); setTimeout(() => { if(window.__dailyTools && window.__dailyTools.next) window.__dailyTools.next(); }, 260); break;
     case "rv-pick": answer(el.dataset.v); break;
     case "rv-skip": answer("\u0000"); break;
     case "rv-next": if(Q){ Q.i++; nextQ(); } break;
@@ -438,5 +555,5 @@ document.addEventListener("click", e => {
 });
 window.__vocabRender = render;
 try{ if(D.cols && D.cols.prefs) render(); }catch(e){ console.warn(e); }
-window.__vocabTools = {verbForms, makeQ, repeated, startReview};
+window.__vocabTools = {verbForms, makeQ, repeated, startReview, record, wid, stepKind, reviewLeft, reviewPlan};
 })();

@@ -30,7 +30,9 @@ Open your private planner link once on each device. Or, on a device that already
 | `manifest.webmanifest`, `*.png` | Home-screen name and icons |
 | `sw.js` | Lets the app open without internet |
 | `ielts.js`, `pita.js` | IELTS menu and Pita, the animated tutor |
-| `vocab.js` | Vocabulary menu (word cards, review, "Say it better") |
+| `vocab.js` | Vocabulary menu (word cards, "Say it better") and the review: every word climbs a ladder, use it in your own sentence first, then fill the gap, from memory, right form, answer a question, and only then the harder quizzes. 5 words a day |
+| `useit.js` | "Use it": one word, one sentence of your own, said or typed, checked by Pita. Also the word families, the "which form fits?" questions and the 13 Word endings lessons |
+| `families.js` | Word families (157 families, 468 words) with the ending marked, Indonesian meaning and a sentence that only fits that form, plus the list of endings |
 | `learn.js` | Lesson engine for Grammar and Math (path, strict practice, unit tests) |
 | `grammar.js`, `writing.js`, `math.js` | Grammar, Academic Writing and Math courses |
 | `pitachess.js` | Chess against Pita |
@@ -38,7 +40,7 @@ Open your private planner link once on each device. Or, on a device that already
 | `followups.js` | Emails: Pita watches your starred Gmail (read-only) and pops up when a guest needs you |
 | `office.js` | The Lomba offices in 3D for the new look: one big square room per office, seen from the front. Workers, desks, team, sofa and cabinets are placed from the Lomba data, so any number fits. 3 desks in a row on phone and upright iPad, 5 on wide screens, day and evening light |
 | `lomba.js` | Lomba: 7-floor office building (Lomba, Karier, Kuliah, UKM, Kandui, Beasiswa, Cuan; drawn in 3D by `office.js`, in pixel art in the old look), competition tracker table, task cards with AI Editor, Reviewer and Bos (same Gemini key as Pita), and Lemari Sertifikat. Certificate files are stored in the `certfiles` collection |
-| `daily.js` | Today's English mission: 5 academic words a day, review, speaking with Pita using the words, one lesson; Chess locks until done |
+| `daily.js` | Today's English mission: 3 academic words a day (see it, use it in a sentence, short test), 5 words of review, speaking with Pita using the words, one lesson; Chess locks until done |
 | `practice.js` | Practise feedback: say the band 9 answer, type the band 9 paragraph, redo wrong Reading/Listening questions, shadow the Listening recording |
 | `wordtap.js` | Tap any English word (IELTS, daily mission, practice, Grammar, Writing): Indonesian meaning, word class, pronunciation, translate the sentence, + Add to My words |
 | `reminders.js` | Reminders with sound on phone and iPad: Pita push notifications through push-worker.js, and optionally fills a "Pita 🎀 Reminders" Google calendar (to-dos, classes, events, lomba deadlines, English mission, alarms) and pops up Pita while the app is open |

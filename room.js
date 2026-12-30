@@ -99,7 +99,7 @@ function engHtml(strong){
   const k = tryDo(() => window.__dailyTools.streak(), 0), L = LESSON_IC[st.kind] || LESSON_IC.grammar;
   const yd = new Date(); yd.setDate(yd.getDate() - 1); const bf = new Date(); bf.setDate(bf.getDate() - 2);
   const missed = !(byId("daily", ymd(yd)) || {}).done && Object.keys(byId("daily", ymd(bf)) || {}).length > 0;
-  const steps = [["learn", st.learned, "Words", "Learned", "cards", n1(st.words.length, "word")], ["review", st.review, "Review", "Reviewed", "again", n1(st.due, "word")], ["speak", st.speak >= st.speakNeed, "Speak", "Spoken", "mic", `${st.speak} of ${st.speakNeed}`]];
+  const steps = [["learn", st.learned, "Words", "Learned", "cards", n1(st.words.length, "word")], ["review", st.review, "Review", "Reviewed", "again", n1(st.revLeft, "word")], ["speak", st.speak >= st.speakNeed, "Speak", "Spoken", "mic", `${st.speak} of ${st.speakNeed}`]];
   if(!st.busy) steps.push(["lesson", st.lesson, L[0], L[0], L[1], "1 lesson"]);
   const nx = steps.find(s => !s[1]), todo = nx && {learn:"learn new words", review:"review your words", speak:"speak with Pita", lesson:L[0] === "IELTS" ? "IELTS practice" : L[0] + " lesson"}[nx[0]];
   return `<div class="hd"><h2>Today's English</h2><span>${st.done ? "All done" : `${steps.filter(s => s[1]).length} of ${steps.length} done`}${k > 1 ? `, day ${k}` : ""}</span></div>
@@ -241,7 +241,7 @@ const SUB = {
   cal(){ const m = minsNow(); for(let i = 0; i < 7; i++){ const d = new Date(); d.setDate(d.getDate() + i); const k = ymd(d), b = blocksFor(k).find(x => ["class", "event"].includes(x.type) && (i || toMin(x.s) > m)); if(b) return `${esc(short(b.title))}, ${i ? fmtD(k).slice(0, 3) + " " : ""}${b.s}`; } return "Events and deadlines"; },
   followups(){ const c = document.querySelector("#mailCard .small"); return $("mailCard").hidden || !c ? "Connect your Gmail" : esc(c.textContent.replace(/\s*✨/, "")); },
   ielts(){ const s = arr(D.cols.ielts).filter(x => typeof x.band === "number").sort((a, b) => (b.ts || 0) - (a.ts || 0))[0]; return s ? `Last band: ${s.band.toFixed(1)}` : "4 skills and a mock test"; },
-  vocab(){ const d = arr(D.cols.vocab).filter(w => !w.due || w.due <= today()).length; return d ? n1(d, "word") + " to review" : "Nothing to review today"; },
+  vocab(){ const T = window.__vocabTools, d = T && T.reviewLeft ? T.reviewLeft() : arr(D.cols.vocab).filter(w => !w.due || w.due <= today()).length; return d ? n1(d, "word") + " today" : "Nothing to review today"; },
   grammar:() => lessons("grammar"), writing:() => lessons("writing"), math:() => lessons("math"),
   courses(){ return n1(P.courseList().length, "course"); },
   focus(){ const n = P.blocksOn(today()), k = P.focusStreak(); return dotOn("focus") ? "Timer is running" : n ? n1(n, "block") + " today" : k > 1 ? `Day ${k + 1} if you start now` : "15 minutes is enough"; },

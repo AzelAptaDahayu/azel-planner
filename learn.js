@@ -56,6 +56,7 @@ function status(c, l){
   const p = prog(c.id), r = p.done[l.id];
   if(r && r.best >= 1) return "perfect";
   if(r && (r.best >= PASS || r.jumped)) return "passed";
+  if(c.free) return "open";   // a free course (Word endings) has no locks
   const all = flat(c), i = all.indexOf(l);
   if(i===0) return "open";
   const prev = all[i-1], pr = p.done[prev.id];
@@ -69,7 +70,7 @@ const isDone = s => s==="passed" || s==="perfect";
 const NODE_X = [0, 46, 70, 46, 0, -46, -70, -46];
 const openU = {};   // new look: which units are open (the current one opens by itself)
 function renderCourse(c){
-  const v = $("view-"+c.id); if(!v) return;
+  const v = $("view-"+c.id); if(!v){ if(c.onRender) c.onRender(); return; }   // a course without its own menu draws itself
   const p = prog(c.id), all = flat(c);
   const passed = all.filter(l => isDone(status(c, l))).length;
   const next = all.find(l => status(c, l)==="open");
@@ -238,10 +239,11 @@ function finish(){
     mood = passed ? "love" : "strict";
   } else { title = "Review done"; msg = pct >= 80 ? "Strong memory. Keep it up." : "Some answers slipped. Practise those lessons again."; mood = pct >= 80 ? "happy" : "asking"; }
   addXp(c.id, xp);
+  const extra = R.kind==="lesson" && score >= PASS && c.after ? c.after(R.lesson) : "";
   R = null;
   $("learnRunIn").innerHTML = `<div class="lrun-top"><button class="lx" type="button" data-lx="close" aria-label="Close">✕</button></div>
     <div class="lend"><div class="pita-wrap" id="lrP"></div><h2>${title}</h2><div class="lscore">${pct}%</div><p>${msg}</p><p class="small muted">+${xp} XP</p>
-    <div class="btn-row">${title==="Not passed yet" ? `<button class="btn" type="button" data-lx="open" data-c="${c.id}" data-l="${R0.lid}">Read the rule & retry</button>` : ""}<button class="btn ${title==="Not passed yet" ? "ghost" : ""}" type="button" data-lx="close">Back to the path</button></div></div>`;
+    <div class="btn-row">${title==="Not passed yet" ? `<button class="btn" type="button" data-lx="open" data-c="${c.id}" data-l="${R0.lid}">Read the rule & retry</button>` : extra}<button class="btn ${title==="Not passed yet" || extra ? "ghost" : ""}" type="button" data-lx="close">${c.free ? "Done" : "Back to the path"}</button></div></div>`;
   rp = window.Pita && $("lrP") ? window.Pita.create($("lrP"), {mood}) : null;
 }
 let R0 = {};
@@ -286,6 +288,7 @@ window.Learn = {
   render(){ Object.values(COURSES).forEach(c => { try{ renderCourse(c); }catch(e){ console.warn(e); } }); },
   count(id){ const c = COURSES[id]; if(!c) return null; const all = flat(c); return {all:all.length, done:all.filter(l => isDone(status(c, l))).length}; },
   startItems(cid, items, title){ R0 = {}; startRun(cid, {kind:"review", items}); },
+  close: closeRun,
   tools:{shuffle, parseNum, check, normT, esc},
   _cur: () => R && R.cur
 };
